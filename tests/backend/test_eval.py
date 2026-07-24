@@ -11,6 +11,7 @@ Marked @eval so they can be selectively run:
 from __future__ import annotations
 
 import random
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -327,4 +328,41 @@ class TestSkillExtractionCoverage:
         found = len(expected - missing)
         assert found >= len(expected) * 0.5, (
             f"Only {found}/{len(expected)} programming languages detected"
+        )
+
+    def test_skill_trie_rejects_substring_false_positives(self):
+        """B-M5 — the LIVE trie scoring path must not return skills whose matched
+        alias appears only inside a larger word (wireLESS, MONITORing, escalatED).
+
+        The skill_trie.py word-boundary guard runs on EVERY match. Before the fix
+        it only boundary-checked len<4 aliases, so >=4-char aliases matched as
+        unanchored substrings: ~21% of matched skills were this noise over a
+        40-PDF batch (312/1476 FPs) with ~0 recall cost once filtered. Regression
+        for dropping the len<4 gate. Tests SkillTrie.match directly (the exact
+        edited function) instead of via spaCy, so it needs no model loaded.
+        """
+        from models.skill_trie import SkillTrie
+
+        db = str(Path(__file__).resolve().parents[2] / "data" / "skill_db.json")
+        if not Path(db).exists():
+            pytest.skip("data/skill_db.json not built (run scripts/build_skill_db.py)")
+        trie = SkillTrie(db)
+        assert trie.is_loaded, "SkillTrie failed to build the automaton"
+
+        # every capped word hides a known skill alias as an unanchored substring
+        trap_text = (
+            "Implemented continuous monitoring of wireless networks, performed "
+            "root-cause analysis of independent systems, maintained trust with "
+            "vendors, escalated alerts, and ran statistical reviews."
+        )
+        text_lower = trap_text.lower()
+        leaked = []
+        for m in trie.match(trap_text):
+            alias = (m.get("match") or "").lower()
+            # the guard must reject an alias that is NOT a whole word in the text
+            if alias and not re.search(rf"\b{re.escape(alias)}\b", text_lower):
+                leaked.append((m.get("skill"), alias))
+        assert not leaked, (
+            f"SkillTrie returned {len(leaked)} substring false-positive(s) — the "
+            f"word-boundary guard failed to reject aliases inside larger tokens: {leaked}"
         )

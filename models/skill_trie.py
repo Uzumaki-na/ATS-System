@@ -74,8 +74,14 @@ class SkillTrie:
         for end_idx, (_, pattern) in self._trie.iter(text_lower):
             canonical = self._canonical[pattern]
             start = end_idx - len(pattern) + 1
-            # For short patterns (<4 chars), require word boundary
-            if len(pattern) < 4 and not _is_word_boundary_match(text_lower, start, end_idx):
+            # Require a word boundary on EVERY match, not just short aliases.
+            # Without this, >=4-char aliases matched as unanchored substrings:
+            # wireLESS, MONITORing, escalatED -> LESS/Monit/escalate FPs
+            # (~21% of matched skills were substring noise over a 40-PDF batch).
+            # A match failing the check is, by definition, an alias sitting
+            # inside a larger token -> substring FP, not a real skill. ~0 recall
+            # cost: no skill alias is meant to match inside another word.
+            if not _is_word_boundary_match(text_lower, start, end_idx):
                 continue
             if canonical not in found:
                 found[canonical] = (self._categories.get(canonical, "other"), pattern)

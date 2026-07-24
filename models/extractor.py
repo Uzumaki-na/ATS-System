@@ -40,6 +40,8 @@ class ResumeExtractor:
         skill_extractor_mode: str = "trie",
         skill_ner_model: str = None,
         skill_db_path: Optional[str] = None,
+        use_gliner: bool = False,
+        gliner_model: str = "urchade/gliner_medium-v2.1",
     ):
         """
         Initialize the extractor with spaCy model.
@@ -57,11 +59,32 @@ class ResumeExtractor:
                             (used when mode="hf_ner").
             skill_db_path: Path to skill_db.json for "trie" mode.
                            Defaults to <project_root>/data/skill_db.json.
+            use_gliner: opt experience JOB-TITLE extraction into a zero-shot GLiNER
+                span model — the one regex half-extraction that genuinely benefits.
+                The title regex has ONE capture group + a fixed keyword list, so it
+                returns title fragments ('Senior' not 'Senior Engineer') and misses
+                any title whose head noun isn't on the list ('Systems Administrator',
+                'Cloud Engineer'). GLiNER returns whole-title spans; medium catches
+                the real-fixture titles the small model misses. Education is NOT
+                GLiNER's job: spelled-out degrees ('Bachelor of Science') are a
+                genuine GLiNER structural miss on real resumes (probed at every
+                threshold on 10089434.pdf) — the regex path handles them, and the
+                abbreviation-degree gap (A.S./B.S./M.S./Ph.D.) is closed instead by
+                segmenting _extract_education on dot-SPACE, not bare dot, so the
+                period-bearing degree tokens survive intact. SKILLS stay on the trie
+                (mode="trie"); experience_years + date ranges stay on the proven
+                regex path (scored signal, verified). On any GLiNER load/inference
+                failure the title path degrades silently back to the regex fallback,
+                so it can never break the proven Tier-3 extraction. Default False.
+            gliner_model: HF id for GLiNER (medium ~780MB cached in HF_HOME; small
+                ~610MB but marginal on full-resume-length text — use medium).
         """
         self.nlp = spacy.load(spacy_model)
         self.enable_custom_rules = enable_custom_rules
         self.skill_extractor_mode = skill_extractor_mode
         self.skill_ner_model = skill_ner_model
+        self.use_gliner = use_gliner
+        self.gliner_model = gliner_model
 
         # Custom skill patterns (fallback when regex mode)
         self.skill_patterns = self._build_skill_patterns()
@@ -77,6 +100,10 @@ class ResumeExtractor:
 
         # HuggingFace NER pipeline (lazy-loaded)
         self._ner_pipeline = None
+
+        # GLiNER zero-shot NER for education degrees + experience titles
+        # (lazy-loaded; None until _ensure_gliner() succeeds). See use_gliner.
+        self._gliner_model = None
 
         # Aho-Corasick trie (default mode) — 31K+ skills, instant match
         self._skill_trie = None
@@ -135,7 +162,43 @@ class ResumeExtractor:
             tokenizer=tokenizer,
             aggregation_strategy="simple",
         )
-    
+
+    def _ensure_gliner(self) -> bool:
+        """Lazy-load GLiNER once; return whether it is usable.
+
+        On ANY failure (not installed, offline, OOM) it logs and leaves the model
+        None, so extract() silently falls back to the proven regex title path.
+        The proven Tier-3 path can never be broken by a GLiNER fault. (Education
+        is regex-only by design — see use_gliner.)
+        """
+        if self._gliner_model is not None:
+            return True
+        if not self.use_gliner:
+            return False
+        try:
+            from gliner import GLiNER
+            self._gliner_model = GLiNER.from_pretrained(self.gliner_model)
+            logger.info("GLiNER loaded (%s) for experience-title spans",
+                        self.gliner_model)
+            return True
+        except Exception:
+            logger.warning(
+                "GLiNER load failed — falling back to regex title "
+                "extraction. Install: pip install gliner",
+                exc_info=True,
+            )
+            self._gliner_model = None
+            self.use_gliner = False
+            return False
+
+    def _context_window(self, text: str, start: int, end: int, pad: int = 100) -> str:
+        # ponytail: fixed-pad slice in lieu of sentence boundary detection. A
+        # 100-char window is display-enough; if 'raw' ever drives scoring, switch
+        # to the spaCy sentence containing the span.
+        s = max(0, start - pad)
+        e = min(len(text), end + pad)
+        return text[s:e].strip()
+
     def _build_skill_patterns(self) -> Dict:
         """Build regex patterns for skill extraction."""
         return {
@@ -178,7 +241,12 @@ class ResumeExtractor:
             'bachelor': r"\b(b\.?s\.?|b\.?a\.?|bachelor|undergraduate)\b",
             'master': r"\b(m\.?s\.?|m\.?a\.?|master|mba|m\.eng\.)\b",
             'phd': r"\b(ph\.?d\.?|doctorate|doctoral|postdoctoral)\b",
-            'associate': r"\b(a\.?s\.?|a\.?a\.?|associate)\b",
+            # associate: require the internal dot on the AS form (a\.s\.?) so it
+            # can't degrade to matching the English word "as" (e.g. "such as ..."
+            # was tagged an Associate degree). Keep a\.?a\.? (Associate of Arts =
+            # "AA") and the bare "associate" word. Regression-tested: kills the
+            # "as" FP, preserves "A.S. in IT" and "Associate of Science".
+            'associate': r"\b(a\.s\.?|a\.?a\.?|associate)\b",
             'certificate': r"\b(certificate|certification|diploma)\b"
         }
     
@@ -237,10 +305,31 @@ class ResumeExtractor:
         elif self.enable_custom_rules:
             self._extract_skills(text, result)
 
-        # Extract education and experience (always keep these)
+        # Extract education and experience (always keep these).
+        # Education is regex-only by design: spelled-out degrees are a genuine
+        # GLiNER structural miss on real resumes (probed on 10089434.pdf at every
+        # threshold), and the abbreviation-degree gap (A.S./B.S./M.S./Ph.D. that
+        # text.split('.') used to shatter) is instead closed by segmenting
+        # _extract_education on dot-SPACE. So education gets no model — regex wins.
+        # GLiNER (when enabled) replaces ONLY the job-title half-extraction: the
+        # title regex fragments titles and misses ones whose head noun isn't on its
+        # list; GLiNER returns whole-title spans. experience_years + date ranges
+        # stay on the proven regex path regardless (scored signal, verified). On
+        # GLiNER failure titles fall back to regex — proven Tier-3 can't break.
         if self.enable_custom_rules:
             self._extract_education(text, result)
-            self._extract_experience_patterns(text, result)
+            gliner_ok = self.use_gliner and self._ensure_gliner()
+            if gliner_ok:
+                # Title labels are a purpose-built set — GLiNER scores depend on the
+                # label set; mixing degree labels into the pass depressed title
+                # scores below 0.5 on the real IT fixture (0 titles). 'job title'
+                # + 'position' catches 'Systems Administrator' cleanly.
+                title_ents = self._gliner_model.predict_entities(
+                    text, self._GLINER_TITLE_LABELS, threshold=self._GLINER_THRESHOLD)
+                self._extract_experience_titles_gliner(text, result, title_ents)
+                self._extract_experience_years(text, result)
+            else:
+                self._extract_experience_patterns(text, result)
 
         # Clean and deduplicate
         result = self._clean_results(result)
@@ -328,8 +417,17 @@ class ResumeExtractor:
     
     def _extract_education(self, text: str, result: Dict):
         """Extract education information."""
-        sentences = text.split('.')
-        
+        # ponytail: segment on dot-SPACE, not bare dot. The degree regex is sound
+        # on whole text; bare split('.') was the SOLE thing destroying period-
+        # bearing abbreviation degrees (A.S./B.S./M.S./Ph.D.) — it shattered them
+        # before the regex ran ('B.S. in CS' → ['B','S in CS']). Splitting on
+        # '. ' keeps those tokens intact while still terminating at sentence ends.
+        # Probed on 10089434.pdf: spelled-out 'Bachelor of Science' still caught
+        # (has no internal period), all four abbrev. degrees now caught, and the
+        # 'administered ... such as backup policies' FP gate still holds (the
+        # associate pattern requires the internal dot on the AS form).
+        sentences = re.split(r'\.\s+', text)
+
         for sentence in sentences:
             sentence = sentence.strip()
             
@@ -361,10 +459,46 @@ class ResumeExtractor:
                     
                     result['education'].append(education_entry)
                     break
-    
+
+    # ── GLiNER span-extraction path (experience job titles only) ──
+    # Education is regex-only — spelled-out degrees are a GLiNER structural miss
+    # on real resumes (probed at every threshold on 10089434.pdf), so the GLiNER
+    # degree path was removed (it regressed 'Bachelor of Science' → []). Titles
+    # are what GLiNER genuinely adds: whole spans the regex keyword-list misses.
+    # One purpose-built title pass — GLiNER scores depend on the label set; mixing
+    # degree labels in depressed title scores below 0.5 on the real IT fixture.
+
+    _GLINER_TITLE_LABELS = ["job title", "position"]
+    _GLINER_THRESHOLD = 0.5  # medium catches 'Systems Administrator' @0.52 here
+
+    def _extract_experience_titles_gliner(self, text: str, result: Dict, ents):
+        """Job titles via GLiNER title/position spans (whole titles, not fragments).
+
+        Dedups by span text. 'raw' is a short context window for the detail view
+        — it does NOT drive scoring.
+        """
+        seen = set()
+        for e in ents:
+            title = e["text"].strip()
+            if not title or title.lower() in seen:
+                continue
+            seen.add(title.lower())
+            result["experience"].append({
+                "job_title": title,
+                "raw": self._context_window(text, e["start"], e["end"]),
+            })
+
     def _extract_experience_patterns(self, text: str, result: Dict):
-        """Extract work experience patterns — titles, years, date ranges."""
-        # Job title patterns
+        """Fallback: regex job titles (fragments) + proven years/date ranges.
+
+        Kept as the non-GLiNER path and as the years source. The title regex
+        below is the known HALF-extraction GLiNER replaces (one capture group +
+        fixed keyword list → fragments like 'Senior', misses 'Systems
+        Administrator'); the years/date logic is delegated to
+        _extract_experience_years, which the GLiNER path also calls (proven
+        scored signal, unchanged).
+        """
+        # Job title patterns (known-residual half-extraction; GLiNER replaces)
         job_title_patterns = [
             r'\b(senior|junior|lead|principal|staff|chief|head|director|manager|engineer|developer|analyst|designer|consultant|specialist|architect|scientist|coordinator|associate|intern)\s+[A-Za-z\s]+',
             r'\b(cto|ceo|cfo|coo|vp|vp of|head of|director of|manager of)\b'
@@ -379,7 +513,15 @@ class ResumeExtractor:
                         'raw': match.strip()
                     })
 
-        # Years of experience — explicit mention patterns
+        self._extract_experience_years(text, result)
+
+    def _extract_experience_years(self, text: str, result: Dict):
+        """Years of experience from explicit mentions + date-range spans.
+
+        Proven scored signal (verified on the served path); shared by both the
+        regex fallback and the GLiNER path. No titles here — GLiNER owns those
+        when enabled, the regex owns them when not.
+        """
         years_total = 0.0
         years_patterns = [
             r'(\d+)\+?\s*(?:years?|yrs?)\s+(?:of\s+)?experience',

@@ -239,10 +239,13 @@ class TriadRankPipeline:
         else:
             spacy_model_to_load = spacy_model
         skill_mode = config.get("inference", {}).get("tier3", {}).get("skill_extractor_mode", "regex")
+        tier3_cfg = config.get("inference", {}).get("tier3", {})
         self.extractor = ResumeExtractor(
             spacy_model=spacy_model_to_load,
             enable_custom_rules=self.tier3_enable_custom_rules,
-            skill_extractor_mode=skill_mode
+            skill_extractor_mode=skill_mode,
+            use_gliner=tier3_cfg.get("use_gliner", False),
+            gliner_model=tier3_cfg.get("gliner_model", "urchade/gliner_medium-v2.1"),
         )
         self.miner = HardNegativeMiner()
         logger.info("Model 3 initialized successfully")

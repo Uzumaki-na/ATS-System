@@ -84,14 +84,24 @@ inference:
     skill_weight: 0.7
     enable_custom_rules: true
     skill_extractor_mode: "trie"  # "trie" | "regex" | "skillner" | "hf_ner"
+    # GLiNER zero-shot NER for experience JOB TITLES only. Enabled: the medium
+    # model (~780MB cached in HF_HOME) + its leaf deps are now baked into the prod
+    # image (Dockerfile installs gliner --no-deps; requirements-prod.txt carries
+    # onnxruntime/sentencepiece/tqdm — kept separate from gliner because gliner
+    # pins transformers<5.7.0 and would otherwise downgrade the proven 5.14.1).
+    # Titles come from GLiNER whole-span extraction (catches 'Systems
+    # Administrator' the regex keyword-list misses); education stays regex
+    # (segmented on dot-SPACE in _extract_education, which also catches the
+    # abbreviation degrees A.S./B.S./M.S./Ph.D. that bare split('.') shattered).
+    # Verified live on 10089434.pdf: +2 titles incl 'Systems Administrator', zero
+    # regression on skills/years/education. On load/inference failure it silently
+    # falls back to the regex title path, so a GLiNER fault can't break Tier 3.
+    use_gliner: true
+    gliner_model: "urchade/gliner_medium-v2.1"  # small is marginal on full-resume text
 
-  # Final-score blending. The cross-encoder alone collapses to ~0.46 for every
-  # pair (training data has no negatives — see ANALYSIS_REPORT.md), so raw_score
-  # alone produces no ranking signal. The "weighted" mode blends three signals:
-  #   content_overlap — skill + keyword Jaccard (content-based, real spread)
-  #   category        — penalty_factor (1.0 match / 0.75 similar / 0.5 mismatch)
-  #   cross_encoder   — raw BERT score (collapsed, but keeps a little signal)
-  # Switch to "legacy" to restore raw_score * penalty_factor for A/B comparison.
+
+  # Final-score blend: "weighted" = content_overlap + category + cross_encoder
+  # (weights below). "legacy" = raw_score * penalty_factor, for A/B comparison.
   scoring:
     mode: "weighted"
     weights:

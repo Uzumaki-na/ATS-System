@@ -13,6 +13,12 @@ services:
   triadrank-ats:
     build:
       context: .
+      args:
+        # Stamp the git ref into the image (see Dockerfile ARG block). Set these
+        # in your shell before `docker compose build`, or pass via --build-arg.
+        # Default "unknown" keeps a plain build working without provenance.
+        GIT_SHA: ${GIT_SHA:-unknown}
+        GIT_TAG: ${GIT_TAG:-unknown}
     ports:
       - "8000:8000"
     env_file:

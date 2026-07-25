@@ -59,6 +59,20 @@ COPY . .
 RUN test -f data/skill_db.json \
     || (echo "data/skill_db.json missing — run: python scripts/build_skill_db.py" && exit 1)
 
+# Git provenance — bake the build ref into the image (OCI labels + /app/VERSION)
+# via GIT_SHA=$(git rev-parse HEAD) GIT_TAG=<tag> docker compose build (compose
+# also reads GIT_SHA/GIT_TAG from the env; see docker-compose.yml build.args).
+# Placed AFTER the expensive install layers so changing the ref only busts the
+# cheap tail layers, not torch/requirements/requirements. Defaults of "unknown"
+# keep a plain `docker compose up --build` working without provenance.
+ARG GIT_SHA=unknown
+ARG GIT_TAG=unknown
+LABEL org.opencontainers.image.title="TriadRank ATS" \
+      org.opencontainers.image.source="https://github.com/Uzumaki-na/ATS-System" \
+      org.opencontainers.image.revision="${GIT_SHA}" \
+      org.opencontainers.image.version="${GIT_TAG}"
+RUN echo "tag=${GIT_TAG} sha=${GIT_SHA}" > /app/VERSION
+
 # Non-root runtime user. Owns /app and the HF cache volume mount-point.
 RUN groupadd -r appgroup && useradd -r -g appgroup appuser \
     && mkdir -p /opt/hf-cache && chown -R appuser:appgroup /app /opt/hf-cache

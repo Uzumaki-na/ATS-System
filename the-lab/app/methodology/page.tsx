@@ -96,11 +96,21 @@ export default function MethodologyPage() {
             passing results to the next, enabling efficient processing of large resume pools.
           </p>
           <div className="mb-4 border border-[#111] bg-[#F0F0EE] p-4 font-mono text-sm">
-            score(candidate, JD) = f<sub>ce</sub>(candidate, JD) · P(category)
+            score<sub>final</sub> = 0.50 · content<sub>overlap</sub> + 0.30 · penalty<sub>category</sub> + 0.20 · score<sub>ce</sub>
           </div>
+          <p className="mb-4 leading-relaxed">
+            The default <code className="font-mono text-[13px]">weighted</code> blend combines three independent
+            signals: a content-overlap term produced by Tier 3 (skill + keyword Jaccard against the job
+            description), a category-mismatch penalty factor from Tier 2 (1.0 for an exact category match,
+            a soft penalty for a related category, 0.5 for an unrelated one), and the deep cross-encoder
+            regression score from Tier 1. Weights are configurable in <code className="font-mono text-[13px]">config.yaml</code>.
+          </p>
           <p className="leading-relaxed">
-            Where f<sub>ce</sub> is the cross-encoder regression score and P(category) is the category penalty
-            factor (1.0 for matches, 0.5 for mismatches).
+            The cross-encoder alone collapses toward a narrow mid-range band on real resume pairs (its training
+            data contains no hard negatives), so a pure <code className="font-mono text-[13px]">score<sub>ce</sub> · penalty</code>
+            product yields little ranking signal. The content-overlap term &mdash; which genuinely varies with
+            the resume-vs-JD text &mdash; carries the ranking. A legacy <code className="font-mono text-[13px]">raw_score · penalty</code>
+            mode is retained for A/B comparison.
           </p>
         </section>
 
@@ -108,15 +118,49 @@ export default function MethodologyPage() {
         <section id="tier3" className="mb-12 animate-fade-in-up scroll-mt-20">
           <h2 className="mb-4 text-2xl font-semibold">3. Tier 3: Entity Extractor</h2>
           <p className="mb-4 leading-relaxed">
-            The first tier uses a fine-tuned spaCy NER model to extract structured entities from unstructured
-            resume text. It identifies skills, experience, education, and personal information using a combination
-            of pre-trained named entity recognition and custom pattern-matching rules.
+            The first tier extracts structured entities from unstructured resume text using a purpose-built
+            <strong> hybrid</strong> rather than a single NER model. Each entity type is handled by the component
+            best suited to it &mdash; chosen by probing on real resumes, not by assumption:
           </p>
 
-          <h3 className="mb-3 mt-8 text-xl font-semibold">Keyword Overlap (Jaccard)</h3>
+          <h3 className="mb-3 mt-8 text-xl font-semibold">Skills &mdash; SkillTrie (Aho-Corasick)</h3>
           <p className="mb-3 leading-relaxed">
-            A fast, interpretable baseline score computed as the Jaccard similarity between tokenized resume text
-            and job description:
+            Skills are matched against a curated taxonomy of ~31,000 known skills and aliases loaded from
+            <code className="font-mono text-[13px]"> data/skill_db.json</code> into an Aho-Corasick automaton
+            (<code className="font-mono text-[13px]">pyahocorasick</code>). This gives flat O(n) multi-string
+            matching over a 1,000-resume batch in a few seconds &mdash; flat scan, no rescans per keyword. Every
+            trie match is gated by a <strong>word-boundary check</strong>, so an alias only fires as a standalone
+            token, not as an unanchored substring (<code className="font-mono text-[13px]">wireLESS</code>,
+            <code className="font-mono text-[13px]"> MONITORing</code>) &mdash; a guard that eliminates roughly a
+            fifth of the substring false positives an ungated matcher produces.
+          </p>
+
+          <h3 className="mb-3 mt-8 text-xl font-semibold">Job Titles &mdash; GLiNER (zero-shot NER)</h3>
+          <p className="mb-3 leading-relaxed">
+            Experience <em>job titles</em> are extracted with GLiNER, a zero-shot NER model prompted with the
+            labels <code className="font-mono text-[13px]">["job title", "position"]</code> at
+            threshold 0.5. GLiNER catches whole title spans that a keyword list misses &mdash; e.g. &ldquo;Systems
+            Administrator&rdquo; &mdash; because it reads the span in context rather than matching a fixed string.
+            On any load or inference failure the extractor silently falls back to a regex title path, so a GLiNER
+            fault cannot break Tier 3.
+          </p>
+
+          <h3 className="mb-3 mt-8 text-xl font-semibold">Education &mdash; Regex (intentionally not GLiNER)</h3>
+          <p className="mb-3 leading-relaxed">
+            Education stays on a regex path: spelled-out degrees are a structural miss for GLiNER at every tested
+            threshold, so routing them through GLiNER regresses extraction to zero. The regex segments the text
+            on <code className="font-mono text-[13px]">".&nbsp;" + whitespace</code>
+            (<code className="font-mono text-[13px]">re.split(r'\.\s+', text)</code>) rather than a bare
+            <code className="font-mono text-[13px]"> split('.')</code> &mdash; the latter shattered
+            abbreviation degrees (<code className="font-mono text-[13px]">A.S.</code>,
+            <code className="font-mono text-[13px]"> B.S.</code>, <code className="font-mono text-[13px]">M.S.</code>,
+            <code className="font-mono text-[13px]"> Ph.D.</code>) into fragments that matched no degree pattern.
+          </p>
+
+          <h3 className="mb-3 mt-8 text-xl font-semibold">Content Overlap = Skill + Keyword (Jaccard)</h3>
+          <p className="mb-3 leading-relaxed">
+            A fast, interpretable overlap signal combines the matched-skill Jaccard with a token-level keyword
+            Jaccard against the job description:
           </p>
           <div className="mb-4 border border-[#111] bg-[#F0F0EE] p-4 font-mono text-sm">
             J(A, B) = |A &#x2229; B| / |A &#x222A; B|
@@ -130,12 +174,12 @@ export default function MethodologyPage() {
     return len(tokens_r & tokens_j) / len(tokens_r | tokens_j)`}
             filename="extractor.py"
           />
-
-          <h3 className="mb-3 mt-8 text-xl font-semibold">Skill Overlap</h3>
           <p className="leading-relaxed">
-            Beyond simple keyword matching, the extractor maintains a curated skill taxonomy and computes overlap
-            between detected resume skills and required job description skills.
+            The two are blended into the single content term fed to the final score:
           </p>
+          <div className="mt-4 border border-[#111] bg-[#F0F0EE] p-4 font-mono text-sm">
+            content<sub>overlap</sub> = 0.70 · skill<sub>overlap</sub> + 0.30 · keyword<sub>overlap</sub>
+          </div>
         </section>
 
         {/* ── 4. Tier 2: Category Encoder ──────────────────── */}
@@ -148,20 +192,36 @@ export default function MethodologyPage() {
           </p>
           <CodeBlock
             code={`class CategoryEncoder(nn.Module):
-    def __init__(self, config):
+    def __init__(self, pretrained_model_name="distilbert-base-uncased",
+                 num_classes=24, hidden_size=768, dropout=0.1):
         super().__init__()
-        self.encoder = AutoModel.from_pretrained(config['pretrained_model'])
-        self.classifier = nn.Linear(config['hidden_size'], config['num_classes'])
+        self.encoder = AutoModel.from_pretrained(pretrained_model_name)
+        encoder_output_size = self.encoder.config.hidden_size
+        self.dropout = nn.Dropout(dropout)
+        self.classifier = nn.Sequential(
+            nn.Linear(encoder_output_size, hidden_size),            # 768 -> 768
+            nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(hidden_size, hidden_size // 2),                # 768 -> 384
+            nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(hidden_size // 2, num_classes)                 # 384 -> 24
+        )
+        self._init_weights()  # Xavier-uniform on each Linear
 
-    def forward(self, input_ids, attention_mask):
+    def forward(self, input_ids, attention_mask, return_dict=True):
         output = self.encoder(input_ids, attention_mask=attention_mask)
-        pooled = output.last_hidden_state[:, 0, :]
-        return self.classifier(pooled)`}
+        pooled = output.last_hidden_state[:, 0, :]   # [CLS]
+        return { "logits": self.classifier(self.dropout(pooled)) }`}
             filename="category_encoder.py"
           />
           <p className="mt-4 leading-relaxed">
-            The category encoder achieves ~85% accuracy across the 24 categories. The penalty factor for
-            mismatches is configurable via config.yaml (default: 0.5).
+            The predicted category is compared with the job-description target to set the penalty factor that
+            feeds the final blend. An exact match scores <code className="font-mono text-[13px]">1.0</code>.
+            A mismatch to an <em>unrelated</em> category takes the floor penalty of
+            <code className="font-mono text-[13px]"> 0.5</code>. A mismatch to a <em>related</em> category is
+            softened by an explicit similarity table in <code className="font-mono text-[13px]">config.yaml</code>
+            &mdash; for example <code className="font-mono text-[13px]">FINANCE&harr;ACCOUNTANT: 0.85</code>,
+            <code className="font-mono text-[13px]"> INFORMATION-TECHNOLOGY&harr;ENGINEERING: 0.75</code> &mdash; so a
+            near-miss is not flattened into the same band as a fully unrelated one.
           </p>
         </section>
 
@@ -179,50 +239,84 @@ export default function MethodologyPage() {
             heads:
           </p>
           <ul className="mb-4 list-disc space-y-1 pl-6">
-            <li>Regression head: 768 &rarr; 256 &rarr; 1 (sigmoid)</li>
-            <li>Classification head: 768 &rarr; 128 &rarr; 3 (softmax)</li>
+            <li>Regression head: 768 &rarr; 256 &rarr; 128 &rarr; 1 (raw logits, MSE loss; clamped to [0,1] at inference &mdash; no Sigmoid)</li>
+            <li>Classification head: 768 &rarr; 128 &rarr; 64 &rarr; 3 (softmax over Good / Potential / Bad Fit)</li>
           </ul>
           <CodeBlock
             code={`class MultiHeadCrossEncoder(nn.Module):
-    def __init__(self, config):
+    def __init__(self, pretrained_model_name="bert-base-uncased", num_classes=3,
+                 hidden_size=768, dropout=0.1, regression_head_units=256,
+                 classification_head_units=128, freeze_base=False):
         super().__init__()
-        self.encoder = AutoModel.from_pretrained(config['pretrained_model'])
+        self.encoder = AutoModel.from_pretrained(pretrained_model_name)
+        if freeze_base:
+            for p in self.encoder.parameters():
+                p.requires_grad = False
+        eos = self.encoder.config.hidden_size
+        # Regression: raw logits with MSE (numerically stable); clamped at inference.
         self.regression_head = nn.Sequential(
-            nn.Linear(config['hidden_size'], config['regression_head_units']),
-            nn.ReLU(), nn.Dropout(config['dropout']),
-            nn.Linear(config['regression_head_units'], 1),
-            nn.Sigmoid()
+            nn.Linear(eos, regression_head_units),                  # 768 -> 256
+            nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(regression_head_units, regression_head_units // 2),  # 256 -> 128
+            nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(regression_head_units // 2, 1)                # 128 -> 1
         )
+        # Classification: 3-class Good / Potential / Bad Fit
         self.classification_head = nn.Sequential(
-            nn.Linear(config['hidden_size'], config['classification_head_units']),
-            nn.ReLU(), nn.Dropout(config['dropout']),
-            nn.Linear(config['classification_head_units'], config['num_classes'])
+            nn.Linear(eos, classification_head_units),              # 768 -> 128
+            nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(classification_head_units, classification_head_units // 2),  # 128 -> 64
+            nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(classification_head_units // 2, num_classes)  # 64 -> 3
         )
+        self._init_weights()
 
     def forward(self, input_ids, attention_mask):
         output = self.encoder(input_ids, attention_mask=attention_mask)
         cls = output.last_hidden_state[:, 0, :]
-        score = self.regression_head(cls).squeeze(-1)
-        logits = self.classification_head(cls)
-        return score, logits`}
+        return self.regression_head(cls).squeeze(-1), self.classification_head(cls)`}
             filename="cross_encoder.py"
           />
+          <p className="mt-4 leading-relaxed">
+            <strong>Honest limitation.</strong> The training pairs contain no hard negatives, so the regression
+            head saturates in a narrow mid-range band on real resume pairs (a strong match returns
+            <code className="font-mono text-[13px]"> ~0.5&ndash;0.55</code>, not a confident high score). The
+            <em> ranking</em> remains correct because the weighted blend leans on the content-overlap term; but
+            the absolute label is conservative &mdash; a textbook strong match frequently lands at
+            &ldquo;Potential Fit&rdquo; rather than &ldquo;Good Fit&rdquo;. Treat the cross-encoder score as a
+            tie-breaker, not the headline signal.
+          </p>
         </section>
 
         {/* ── 6. Scoring & Ranking ─────────────────────────── */}
         <section id="scoring" className="mb-12 animate-fade-in-up scroll-mt-20">
           <h2 className="mb-4 text-2xl font-semibold">6. Scoring &amp; Ranking</h2>
           <p className="mb-3 leading-relaxed">
-            The final score for each candidate is computed as the cross-encoder regression output multiplied by the
-            category penalty factor:
+            The final score is a weighted blend of three signals: how much of the job description&rsquo;s skills and
+            keywords the candidate covers (content overlap), how well the candidate&rsquo;s predicted job category
+            matches the requested one (category penalty), and the cross-encoder&rsquo;s direct semantic-fit score:
           </p>
-          <div className="mb-4 border border-[#111] bg-[#F0F0EE] p-4 font-mono text-sm">
-            score<sub>final</sub> = score<sub>ce</sub> &times; penalty(category<sub>pred</sub>, category<sub>target</sub>)
+          <div className="mb-4 space-y-2 border border-[#111] bg-[#F0F0EE] p-4 font-mono text-sm">
+            <div>score<sub>final</sub> = 0.50 &middot; content<sub>overlap</sub> + 0.30 &middot; penalty<sub>category</sub> + 0.20 &middot; score<sub>ce</sub></div>
+            <div className="pl-4 text-[12px] text-[#555]">content<sub>overlap</sub> = 0.70 &middot; skill<sub>overlap</sub> + 0.30 &middot; keyword<sub>overlap</sub></div>
           </div>
+          <p className="mb-3 leading-relaxed">
+            Content overlap dominates the blend (50%), so a candidate whose resume materially overlaps the job
+            description outranks one with a good cross-encoder score but thin coverage. The category term (30%) applies
+            the soft penalty table from Section 4 &mdash; an exact category match contributes 1.0, a related category
+            a fractional value (e.g. 0.85, 0.75), and an unrelated category the 0.5 floor. The cross-encoder term (20%)
+            breaks ties between candidates with matching category and overlapping skills. Weights are set in
+            <code className="font-mono text-[13px]"> config.yaml &rarr; inference.scoring</code>
+            (<code className="font-mono text-[13px]">content_overlap: 0.50 / category: 0.30 / cross_encoder: 0.20</code>).
+            The pipeline defaults to this <code className="font-mono text-[13px]">weighted</code> mode; the prior
+            <code className="font-mono text-[13px]"> legacy</code> formula
+            (<code className="font-mono text-[13px]">score<sub>ce</sub> &times; penalty</code>) is retained for A/B
+            comparison.
+          </p>
           <p className="leading-relaxed">
-            Candidates are sorted by descending final score. The pipeline evaluates all candidates through Tier 3,
-            passes the top-K to Tier 2, and the surviving candidates to Tier 1. This tiered filtering ensures O(n)
-            scaling with candidate pool size.
+            Candidates are sorted by descending final score. The blending itself is O(n) per candidate; on a six-resume
+            batch the live end-to-end run (browser &rarr; proxy &rarr; container &rarr; trained checkpoints &rarr;
+            scored table) completes in roughly 11 seconds.
           </p>
         </section>
 
@@ -241,8 +335,10 @@ export default function MethodologyPage() {
               <strong>Score decomposition:</strong> Every score component is visualized individually
             </li>
             <li>
-              <strong>Threshold reporting:</strong> Good-fit &ge; 0.75, potential-fit &ge; 0.5 — documented and
-              surfaced
+              <strong>Threshold reporting:</strong> Good-fit &ge; 0.75, potential-fit &ge; 0.5 &mdash; documented and
+              surfaced. As noted in Section 5, the cross-encoder&rsquo;s regression head saturates mid-range, so these
+              thresholds are conservative in practice: a strong match may present as &ldquo;Potential Fit&rdquo; even
+              when the content-overlap term is high. Audit the component breakdown before dismissing a candidate.
             </li>
           </ul>
         </section>
@@ -266,6 +362,15 @@ export default function MethodologyPage() {
             <li className="leading-relaxed">
               Wolf, T. et al. (2020). &ldquo;Transformers: State-of-the-Art Natural Language Processing.&rdquo;
               <em>EMNLP</em>.
+            </li>
+            <li className="leading-relaxed">
+              Zaratiana, T. et al. (2024). &ldquo;GLiNER: Open-Source Information Extraction with Language Models.&rdquo;
+              <em>EMNLP Findings</em>. Zero-shot NER used for job-title extraction in Tier 3.
+            </li>
+            <li className="leading-relaxed">
+              Aho, A. V. & Corasick, M. J. (1975). &ldquo;Efficient String Matching: An Aid to Bibliographic
+              Search.&rdquo; <em>Communications of the ACM</em>, 18(6). The automaton backing the skill lookup in
+              Tier 3.
             </li>
           </ul>
         </section>

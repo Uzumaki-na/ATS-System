@@ -19,6 +19,10 @@ services:
         # Default "unknown" keeps a plain build working without provenance.
         GIT_SHA: ${GIT_SHA:-unknown}
         GIT_TAG: ${GIT_TAG:-unknown}
+        # Opt-in: bake the PUBLIC HF base models + GLiNER into the image so a cold
+        # start (fresh replica, no persistent volume) doesn't re-download ~1.5GB
+        # each wake. Local dev: leave 0 (reuse the hf-cache volume). See Dockerfile.
+        BAKE_MODELS: ${BAKE_MODELS:-0}
     ports:
       - "8000:8000"
     env_file:

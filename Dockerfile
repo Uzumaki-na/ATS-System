@@ -48,6 +48,20 @@ RUN pip install -r requirements-prod.txt \
 # silently falls back to the regex title path, so this never breaks the build.
 RUN pip install --no-deps gliner
 
+# Opt-in bake of the PUBLIC HF base models + GLiNER into the image HF_HOME cache
+# so a cold start (fresh replica, no persistent volume) doesn't re-download ~1.5 GB
+# of base weights on every wake. Local dev leaves this off (default 0) and reuses
+# the persistent hf-cache volume instead, keeping the local image lean.
+# Trained checkpoints are never baked: they're PRIVATE, runtime-fetched via
+# HF_TOKEN, so the image carries no secret weights. Bake build: --build-arg BAKE_MODELS=1
+ARG BAKE_MODELS=0
+RUN if [ "$BAKE_MODELS" = "1" ]; then \
+        python -c "from huggingface_hub import snapshot_download as s; \
+            p=['*.json','*.txt','*.bin','*.safetensors','vocab*','merges*','tokenizer*']; \
+            [s(r, allow_patterns=p) for r in \
+             ['bert-base-uncased','distilbert-base-uncased','urchade/gliner_medium-v2.1']]"; \
+    fi
+
 # App source: models/ (NOTE: the .pt weights are git/docker-ignored; this brings
 # the Python package only), pipeline/, api/, config.yaml, data/skill_db.json.
 COPY . .

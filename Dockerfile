@@ -55,8 +55,9 @@ RUN pip install --no-deps gliner
 # Trained checkpoints are never baked: they're PRIVATE, runtime-fetched via
 # HF_TOKEN, so the image carries no secret weights. Bake build: --build-arg BAKE_MODELS=1
 ARG BAKE_MODELS=0
+# HF_HUB_DISABLE_XET=1: Xet's read-token endpoint 404s on unauthenticated public reads (no HF_TOKEN at build) — force classic LFS for the bake only; runtime keeps Xet (it has HF_TOKEN).
 RUN if [ "$BAKE_MODELS" = "1" ]; then \
-        python -c "from huggingface_hub import snapshot_download as s; \
+        HF_HUB_DISABLE_XET=1 python -c "from huggingface_hub import snapshot_download as s; \
             p=['*.json','*.txt','*.bin','*.safetensors','vocab*','merges*','tokenizer*']; \
             [s(r, allow_patterns=p) for r in \
              ['bert-base-uncased','distilbert-base-uncased','urchade/gliner_medium-v2.1']]"; \

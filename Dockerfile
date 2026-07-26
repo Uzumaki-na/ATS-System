@@ -48,6 +48,20 @@ RUN pip install -r requirements-prod.txt \
 # silently falls back to the regex title path, so this never breaks the build.
 RUN pip install --no-deps gliner
 
+# Non-root runtime user + HF cache mount-point, created BEFORE the bake so the
+# bake runs as appuser and writes appuser-owned files directly into /opt/hf-cache.
+# This avoids a later `chown -R /opt/hf-cache` which on OverlayFS copy-ups the
+# entire multi-GB cache into a duplicate layer (~3.5 GB of pure waste). Chowning
+# the empty dir here is trivial; the cache contents are owned at write time.
+# /app is chowned here too (non-recursive, empty at this point): WORKDIR created
+# it root:root, and `COPY --chown` only chowns the copied CONTENTS, not the /app
+# dir inode — so without this the appuser provenance write `echo > /app/VERSION`
+# (and any runtime mkdir under /app) would hit Permission denied.
+RUN groupadd -r appgroup && useradd -r -g appgroup appuser \
+    && mkdir -p /opt/hf-cache && chown -R appuser:appgroup /opt/hf-cache \
+    && chown appuser:appgroup /app
+USER appuser
+
 # Opt-in bake of the PUBLIC HF base models + GLiNER into the image HF_HOME cache
 # so a cold start (fresh replica, no persistent volume) doesn't re-download ~1.5 GB
 # of base weights on every wake. Local dev leaves this off (default 0) and reuses
@@ -65,7 +79,9 @@ RUN if [ "$BAKE_MODELS" = "1" ]; then \
 
 # App source: models/ (NOTE: the .pt weights are git/docker-ignored; this brings
 # the Python package only), pipeline/, api/, config.yaml, data/skill_db.json.
-COPY . .
+# --chown so /app is appuser-owned in the COPY layer itself (no later chown -R);
+# the provenance write + runtime both run as appuser.
+COPY --chown=appuser:appgroup . .
 
 # Fail-loud guard. Tier-3's skill trie (models/skill_trie.py) loads data/skill_db.json.
 # If it's absent the extractor degrades to skill_overlap=0 for every candidate — a
@@ -87,11 +103,6 @@ LABEL org.opencontainers.image.title="TriadRank ATS" \
       org.opencontainers.image.revision="${GIT_SHA}" \
       org.opencontainers.image.version="${GIT_TAG}"
 RUN echo "tag=${GIT_TAG} sha=${GIT_SHA}" > /app/VERSION
-
-# Non-root runtime user. Owns /app and the HF cache volume mount-point.
-RUN groupadd -r appgroup && useradd -r -g appgroup appuser \
-    && mkdir -p /opt/hf-cache && chown -R appuser:appgroup /app /opt/hf-cache
-USER appuser
 
 EXPOSE 8000
 

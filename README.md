@@ -220,17 +220,54 @@ Not a fine-tuned NER model — uses rule-based and zero-shot extraction:
 
 ## Evaluation
 
-`scripts/eval_rank_pdfs.py` evaluates ranking over PDF résumés. Supports a
-single run (one category vs a distractor), matrix mode across categories with
-near/far distractors (`--matrix`), and local vs API (`--use_api`).
+### End-to-End PDF Ranking Benchmark
+
+Evaluated with `scripts/eval_rank_pdfs.py --matrix` across **20 runs** (**10 job categories** × `near` and `far` distractors, **100 PDF résumés per run**: 50 target + 50 distractor, `top_k = 50`; 1,209 unique PDFs). Source artifacts: `evaluation_report.csv` and `evaluation_report.json`.
+
+#### TriadRank vs. Lexical Baselines (Ground-Truth Category Relevance)
+
+| Method | NDCG@10 | Δ vs. TriadRank | P@10 | Recall@50 |
+| :--- | :---: | :---: | :---: | :---: |
+| **TriadRank (3-Tier)** | **0.9858** | — | **99.0%** | **98.0%** |
+| TF-IDF (1–2 gram) | 0.8798 | +0.106 | 89.0% | 70.4% |
+| TF-IDF (unigram) | 0.8651 | +0.121 | 87.0% | 71.0% |
+| **BM25 (`BM25Okapi`)** | **0.8151** | **+0.171** | **81.0%** | **67.9%** |
+
+> **Metric notes:**
+> - Using the cross-encoder's graded relevance (`3·p_good + 2·p_potential`), `evaluation_report.csv` reports **0.9608 NDCG@10**, **0.9855 NDCG**, and **97.3% category match rate** (`match_rate`). The table above uses **binary ground-truth category relevance** (`1` if `true_category == job_category`, `0` otherwise) for a model-independent comparison.
+> - **Latency:** **13.6s** average per 100-PDF batch (range `6.1s`–`23.8s`) on single-host CPU inference.
+
+#### Near vs. Far Distractor Breakdown
+
+On **near-domain distractors** (e.g., `ACCOUNTANT` vs. `FINANCE`, `SALES` vs. `BUSINESS-DEVELOPMENT`, `DESIGNER` vs. `DIGITAL-MEDIA`), lexical baselines drop sharply while TriadRank maintains high precision and recall:
+
+| Split | Method | NDCG@10 | P@10 | Recall@50 |
+| :--- | :--- | :---: | :---: | :---: |
+| **Near (10 runs)** | **TriadRank** | **0.9716** | **98.0%** | **97.6%** |
+| Near (10 runs) | TF-IDF (1–2 gram) | 0.7874 | 81.0% | 64.6% |
+| Near (10 runs) | TF-IDF (unigram) | 0.7692 | 78.0% | 65.0% |
+| Near (10 runs) | **BM25** | **0.7458** | **73.0%** | **62.4%** |
+| **Far (10 runs)** | **TriadRank** | **1.0000** | **100.0%** | **98.4%** |
+| Far (10 runs) | TF-IDF (1–2 gram) | 0.9722 | 97.0% | 76.2% |
+| Far (10 runs) | **BM25** | **0.8844** | **89.0%** | **73.4%** |
+
+### Component-Level Evaluation (`scripts/model_eval.py`)
+
+Evaluated on real-world Florex résumés (`reports/model_eval_full.txt`):
+
+| Component | Dataset / Scope | Key Result |
+| :--- | :--- | :--- |
+| **Tier 3 — `SkillTrie` (Aho-Corasick)** | `n = 100` IT résumés, 31,319 skills (31,408 aliases) | **27.2** avg skills/résumé (median 21, max 128) vs. **4.6** for regex baseline (**~5.9×** coverage) |
+| **Tier 2 — Category Encoder (DistilBERT)** | 2,000 Florex résumés (`BUSINESS-DEVELOPMENT`, `INFORMATION-TECHNOLOGY`) | **73.40% accuracy** (1,468/2,000), **0.6892 Macro F1** (`95.5%` BD, `69.0%` IT) |
+| **Tier 1 — Cross-Encoder (BERT)** | 500 samples | `0.4543` match vs. `0.4683` mismatch (`p = 1e-6`, `d = -0.337`); used as a **20%** tie-breaker |
+
+### Running the Evaluation
 
 ```bash
 python scripts/eval_rank_pdfs.py --matrix --use_api --api_url "http://localhost:8000/rank"
 ```
 
-Outputs under `reports/`: `rank_eval_matrix_pdfs_<timestamp>.{json,csv}`. The
-CSV adds ranking-quality metrics: `top10_job_precision`, `pairwise_accuracy`,
-`ndcg` / `ndcg_at_10`.
+Outputs are written under `reports/` as `rank_eval_matrix_pdfs_<timestamp>.{json,csv}` (including `top10_job_precision`, `pairwise_accuracy`, `ndcg`, and `ndcg_at_10`).
 
 ---
 

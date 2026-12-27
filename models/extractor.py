@@ -26,6 +26,31 @@ from models.skill_trie import SkillTrie
 logger = logging.getLogger(__name__)
 
 
+def merge_extracted_skills(extraction: Dict[str, Any]) -> List[str]:
+    """Return case-insensitively deduplicated union of categorized and NER skills.
+
+    ``_extract_skills_trie`` routes known categories (programming_language,
+    framework, database, tool/devops, soft_skill, certification) into
+    ``extraction['skills']`` and everything else (hard_skill/other/ml_ds) into
+    ``extraction['ner_skills']``. Taking only ``ner_skills`` whenever non-empty
+    silently drops Python/Docker/PostgreSQL/etc.
+    """
+    seen = set()
+    merged: List[str] = []
+    for skills in (extraction.get("skills") or {}).values():
+        for s in skills:
+            key = str(s).lower().strip()
+            if key and key not in seen:
+                seen.add(key)
+                merged.append(s)
+    for s in extraction.get("ner_skills") or []:
+        key = str(s).lower().strip()
+        if key and key not in seen:
+            seen.add(key)
+            merged.append(s)
+    return merged
+
+
 class ResumeExtractor:
     """
     Entity extraction module for parsing resumes.
@@ -630,16 +655,8 @@ class ResumeExtractor:
         return result
 
     def extract_skills_list(self, text: str) -> List[str]:
-        """Extract all skills as a flat list.
-        Prefers SkillNer / NER results when available, falls back to regex.
-        """
-        result = self.extract(text)
-        if result.get("ner_skills"):
-            return list(result["ner_skills"])
-        all_skills = []
-        for category, skills in result['skills'].items():
-            all_skills.extend(skills)
-        return list(set(all_skills))
+        """Extract all skills as a flat, deduplicated list (categorized + NER)."""
+        return merge_extracted_skills(self.extract(text))
     
     def get_skill_overlap(
         self,

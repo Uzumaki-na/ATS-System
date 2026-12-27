@@ -14,7 +14,7 @@ from pathlib import Path
 
 from models.cross_encoder import MultiHeadCrossEncoder
 from models.category_encoder import CategoryEncoder
-from models.extractor import ResumeExtractor, HardNegativeMiner
+from models.extractor import ResumeExtractor, HardNegativeMiner, merge_extracted_skills
 from data.loaders import load_inference_batch, clean_resume_text, validate_category
 from config import config
 
@@ -427,13 +427,7 @@ class TriadRankPipeline:
             # I3: skip the expensive spaCy extract() when skill overlap is disabled
             if self.tier3_use_skill_overlap:
                 extraction = self.extractor.extract(resume_text)
-                # Use same logic as extract_skills_list(): prefer ner_skills, fall back to regex
-                if extraction.get("ner_skills"):
-                    resume_skills = list(extraction["ner_skills"])
-                else:
-                    resume_skills = []
-                    for skills in extraction['skills'].values():
-                        resume_skills.extend(skills)
+                resume_skills = merge_extracted_skills(extraction)
                 skill_overlap = self.extractor.get_skill_overlap(
                     resume_skills, job_skills
                 )
@@ -658,10 +652,8 @@ class TriadRankPipeline:
                 category_confidence=category['confidence'],
                 skill_overlap=candidate.get('skill_overlap', 0),
                 keyword_overlap=candidate.get('keyword_overlap', 0),
-                # Unified skills: prefer ner_skills from extraction, fall back to regex
-                ner_skills=(extraction.get('ner_skills')
-                           if extraction.get('ner_skills')
-                           else candidate.get('skills', [])),
+                # Merged skills: categorized (Python/Docker/SQL/...) + ner_skills (other/hard_skill)
+                ner_skills=merge_extracted_skills(extraction) if extraction else candidate.get('skills', []),
                 experience_years=extraction.get('experience_years', 0) or 0,
                 education=extraction.get('education', []) or [],
                 processing_time=0,

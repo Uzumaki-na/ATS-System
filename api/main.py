@@ -71,7 +71,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="TriadRank ATS API",
     description="3-Tier Resume Scoring and Ranking System",
-    version="1.0.1",
+    version="1.1.1",
     lifespan=lifespan
 )
 
@@ -239,7 +239,7 @@ async def root():
     """API root endpoint."""
     return {
         "name": "TriadRank ATS API",
-        "version": "1.0.1",
+        "version": "1.1.1",
         "docs": "/docs"
     }
 

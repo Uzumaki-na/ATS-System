@@ -323,6 +323,22 @@ def test_gates_handles_blank_mean_final_score_gap():
     assert fails == []
 
 
+def test_merge_extracted_skills_keeps_categorized_and_ner_union():
+    from models.extractor import merge_extracted_skills
+
+    extraction = {
+        "skills": {
+            "programming_languages": ["Python"],
+            "frameworks": ["FastAPI"],
+            "databases": ["PostgreSQL"],
+            "tools": ["Docker"],
+        },
+        "ner_skills": ["Redis", "python", "Computer Science"],
+    }
+    merged = merge_extracted_skills(extraction)
+    assert merged == ["Python", "FastAPI", "PostgreSQL", "Docker", "Redis", "Computer Science"]
+
+
 def test_bm25_and_binary_metrics():
     from scripts.eval_baselines import BM25Okapi, binary_ranking_metrics
 

@@ -39,13 +39,11 @@ RUN pip install -r requirements-prod.txt \
     && python -m spacy download en_core_web_sm
 
 # GLiNER zero-shot NER for experience job-title spans (opt-in: config.yaml ->
-# inference.tier3.use_gliner). Installed AFTER requirements-prod.txt so
-# transformers is already pinned at 5.14.1. Install --no-deps because gliner's
-# setup pins transformers<5.7.0 (would downgrade 5.14.1 and break the proven
-# Tier-1/2 path); its real runtime deps -- transformers>=4.51.3 (satisfied by
-# 5.14.1), huggingface_hub, tqdm, onnxruntime, sentencepiece -- are all in place
-# from the requirements install above. On any load failure the extractor
-# silently falls back to the regex title path, so this never breaks the build.
+# inference.tier3.use_gliner). Installed AFTER requirements-prod.txt with
+# --no-deps because gliner's setup pins transformers<5.7.0; its runtime deps
+# (transformers>=4.51.3, huggingface_hub, tqdm, onnxruntime, sentencepiece) are
+# already installed by requirements-prod.txt. On load failure the extractor
+# records gliner_status="fallback_regex" and falls back to regex titles.
 RUN pip install --no-deps gliner
 
 # Non-root runtime user + HF cache mount-point, created BEFORE the bake so the

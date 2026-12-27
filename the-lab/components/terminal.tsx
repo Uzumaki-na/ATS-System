@@ -93,7 +93,7 @@ export default function Terminal({ lines, isVisible, onClose, onComplete }: Term
             <span className="w-[10px] h-[10px] rounded-full bg-[#ffbd2e]" />
             <span className="w-[10px] h-[10px] rounded-full bg-[#28c840]" />
           </div>
-          <span className="font-mono text-[11px] text-[#666]">pipeline/triadrank.py</span>
+          <span className="font-mono text-[11px] text-[#666]">pipeline/inference.py</span>
         </div>
         <button
           onClick={handleClose}

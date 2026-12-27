@@ -89,7 +89,9 @@ class PDFTextExtractor:
     def _save_cache(self):
         """Save cache to disk."""
         if self.config.cache_enabled:
-            os.makedirs(os.path.dirname(self.config.cache_file), exist_ok=True)
+            parent = os.path.dirname(self.config.cache_file)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
             try:
                 with open(self.config.cache_file, 'w', encoding='utf-8') as f:
                     json.dump(self.cache, f, indent=2, ensure_ascii=False)

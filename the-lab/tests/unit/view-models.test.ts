@@ -87,13 +87,22 @@ describe("apiCandidateToView — penalties", () => {
     expect(apiCandidateToView(baseApi).penalties).toEqual([]);
   });
 
-  it("adds a Category-mismatch penalty (0.5×) when !category.match", () => {
+  it("adds a Category-mismatch penalty (0.5× fallback) when !category.match", () => {
     const v = apiCandidateToView({
       ...baseApi,
       category: { predicted: "ADVOCATE", match: false, confidence: 0.7 },
     });
     expect(v.penalties).toEqual([{ reason: "Category mismatch", multiplier: 0.5 }]);
     expect(v.categoryMatch).toBe(false);
+  });
+
+  it("uses real backend penalty_factor for related categories", () => {
+    const v = apiCandidateToView({
+      ...baseApi,
+      penalty_factor: 0.85,
+      category: { predicted: "FINANCE", match: false, confidence: 0.9 },
+    });
+    expect(v.penalties).toEqual([{ reason: "Related category penalty", multiplier: 0.85 }]);
   });
 });
 

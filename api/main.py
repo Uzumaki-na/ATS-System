@@ -3,16 +3,19 @@ FastAPI Application for TriadRank ATS
 REST API for resume ranking and scoring.
 """
 
-from fastapi import FastAPI, HTTPException, Depends, BackgroundTasks, UploadFile, File, Form
+from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
+from collections import defaultdict, deque
 from enum import Enum
 from contextlib import asynccontextmanager
 import logging
+import threading
+import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 import tempfile
 import os
@@ -68,15 +71,45 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="TriadRank ATS API",
     description="3-Tier Resume Scoring and Ranking System",
-    version="1.0.0",
+    version="1.0.1",
     lifespan=lifespan
 )
 
-# CORS middleware
+# Upload & rate-limit guards (configurable via env vars; 0 disables rate limit)
+MAX_PDF_FILES = int(os.environ.get("MAX_PDF_FILES", "20"))
+MAX_PDF_BYTES = int(os.environ.get("MAX_PDF_BYTES", str(10 * 1024 * 1024)))  # 10 MB/file
+RATE_LIMIT_PER_MINUTE = int(
+    os.environ.get("RATE_LIMIT_PER_MINUTE", str(config.get("api", {}).get("rate_limit", 100)))
+)
+_RATE_LIMITED_PATHS = {"/rank", "/rank/single", "/rank/pdf", "/extract"}
+_rate_buckets: Dict[str, deque] = defaultdict(deque)
+_rate_lock = threading.Lock()
+
+
+@app.middleware("http")
+async def rate_limit_middleware(request: Request, call_next):
+    if RATE_LIMIT_PER_MINUTE > 0 and request.url.path in _RATE_LIMITED_PATHS:
+        client_ip = request.client.host if request.client else "unknown"
+        now = time.monotonic()
+        window_start = now - 60.0
+        with _rate_lock:
+            bucket = _rate_buckets[client_ip]
+            while bucket and bucket[0] < window_start:
+                bucket.popleft()
+            if len(bucket) >= RATE_LIMIT_PER_MINUTE:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": f"Rate limit exceeded ({RATE_LIMIT_PER_MINUTE}/min)."},
+                )
+            bucket.append(now)
+    return await call_next(request)
+
+# CORS middleware — never pair allow_credentials=True with wildcard origin "*"
+_cors_origins = config['api'].get('cors_origins', ["*"])
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=config['api'].get('cors_origins', ["*"]),
-    allow_credentials=True,
+    allow_origins=_cors_origins,
+    allow_credentials=("*" not in _cors_origins),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -128,6 +161,18 @@ class RankRequest(BaseModel):
     top_k: Optional[int] = Field(None, description="Number of top candidates to return")
 
 
+class SingleRankRequest(BaseModel):
+    """JSON body for single-candidate ranking."""
+    candidate_text: str = Field(..., description="Resume text content")
+    job_description: str = Field(..., description="Job description text")
+    job_category: JobCategory = Field(..., description="Target job category")
+
+
+class ExtractRequest(BaseModel):
+    """JSON body for entity extraction."""
+    resume_text: str = Field(..., description="Resume text content")
+
+
 class LabelProbability(BaseModel):
     """Label probability distribution."""
     good_fit: float
@@ -151,6 +196,7 @@ class CandidateOutput(BaseModel):
     label: str
     label_probabilities: LabelProbability
     category: CategoryResult
+    penalty_factor: float = 1.0
     skill_overlap: float
     keyword_overlap: float
     skills: List[str]
@@ -174,6 +220,7 @@ class HealthResponse(BaseModel):
     status: str
     pipeline_ready: bool
     models_loaded: bool
+    gliner_status: Optional[str] = None
     timestamp: str
 
 
@@ -192,7 +239,7 @@ async def root():
     """API root endpoint."""
     return {
         "name": "TriadRank ATS API",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "docs": "/docs"
     }
 
@@ -220,12 +267,16 @@ async def health_check():
 
     healthy = pipeline_ready and models_loaded
     status = "healthy" if healthy else "degraded"
+    gliner_status = None
+    if pipeline_ready and getattr(pipeline, "extractor", None) is not None:
+        gliner_status = getattr(pipeline.extractor, "gliner_status", None)
 
     response = HealthResponse(
         status=status,
         pipeline_ready=pipeline_ready,
         models_loaded=models_loaded,
-        timestamp=datetime.utcnow().isoformat()
+        gliner_status=gliner_status,
+        timestamp=datetime.now(timezone.utc).isoformat()
     )
     if not healthy:
         raise HTTPException(status_code=503, detail=response.model_dump())
@@ -253,7 +304,7 @@ async def rank_candidates(request: RankRequest):
     This endpoint processes resumes through the 3-tier system:
     1. Tier 3: Entity extraction and skill-based filtering
     2. Tier 2: Category validation with penalty logic
-    3. Tier 3: Deep cross-encoding for final scoring
+    3. Tier 1: Deep cross-encoding for final scoring
     """
     global pipeline
     
@@ -276,8 +327,8 @@ async def rank_candidates(request: RankRequest):
             for c in request.candidates
         ]
         
-        # Override top_k if provided
-        top_k = request.top_k or config['inference']['top_k']
+        # Respect explicit top_k=0 instead of falling back via falsy `or`.
+        top_k = request.top_k if request.top_k is not None else config['inference']['top_k']
         
         # Run pipeline
         results = pipeline.rank_candidates(
@@ -306,6 +357,7 @@ async def rank_candidates(request: RankRequest):
                     match=result.category_match,
                     confidence=round(result.category_confidence, 4)
                 ),
+                penalty_factor=round(float((result.metadata or {}).get('penalty_factor', 1.0)), 4),
                 skill_overlap=round(result.skill_overlap, 4),
                 keyword_overlap=round(result.keyword_overlap, 4),
                 skills=result.ner_skills or [],
@@ -335,13 +387,9 @@ async def rank_candidates(request: RankRequest):
 
 
 @app.post("/rank/single", summary="Rank Single Candidate")
-async def rank_single(
-    candidate_text: str,
-    job_description: str,
-    job_category: JobCategory
-):
+async def rank_single(request: SingleRankRequest):
     """
-    Rank a single candidate against a job description.
+    Rank a single candidate against a job description (JSON body).
     """
     global pipeline
     
@@ -353,9 +401,9 @@ async def rank_single(
     
     try:
         result = pipeline.rank_single(
-            resume_text=candidate_text,
-            job_description=job_description,
-            job_category=job_category.value
+            resume_text=request.candidate_text,
+            job_description=request.job_description,
+            job_category=request.job_category.value
         )
         
         return {
@@ -363,8 +411,10 @@ async def rank_single(
             "final_score": round(result.final_score, 4),
             "raw_score": round(result.raw_score, 4),
             "label": result.label,
+            "label_probabilities": result.label_probabilities,
             "category_match": result.category_match,
             "category_predicted": result.category_predicted,
+            "penalty_factor": round(float((result.metadata or {}).get('penalty_factor', 1.0)), 4),
             "skill_overlap": round(result.skill_overlap, 4),
             "keyword_overlap": round(result.keyword_overlap, 4),
             "skills": result.ner_skills or [],
@@ -402,6 +452,12 @@ async def rank_pdfs(
     if not files:
         raise HTTPException(status_code=400, detail="No PDF files provided.")
 
+    if len(files) > MAX_PDF_FILES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Too many files ({len(files)}). Maximum allowed is {MAX_PDF_FILES}.",
+        )
+
     import time
     start_time = time.time()
     job_id = str(uuid.uuid4())
@@ -422,6 +478,11 @@ async def rank_pdfs(
             if not contents:
                 errors.append(f"Empty file: {f.filename}")
                 continue
+            if len(contents) > MAX_PDF_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"File {f.filename} exceeds maximum size of {MAX_PDF_BYTES // (1024 * 1024)} MB.",
+                )
 
             suffix = Path(f.filename).suffix
             with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
@@ -440,6 +501,8 @@ async def rank_pdfs(
             from data.loaders import clean_resume_text
             cleaned = clean_resume_text(raw_text)
             candidates_data.append({"id": f.filename, "text": cleaned})
+        except HTTPException:
+            raise
         except Exception as e:
             errors.append(f"Failed to process {f.filename}: {str(e)}")
 
@@ -450,11 +513,12 @@ async def rank_pdfs(
         raise HTTPException(status_code=400, detail=detail)
 
     try:
+        effective_top_k = top_k if top_k is not None else config['inference']['top_k']
         results = pipeline.rank_candidates(
             job_description=job_description,
             job_category=job_category.value,
             candidates=candidates_data,
-            top_k=top_k or config['inference']['top_k'],
+            top_k=effective_top_k,
         )
 
         output_results = []
@@ -475,6 +539,7 @@ async def rank_pdfs(
                     match=result.category_match,
                     confidence=round(result.category_confidence, 4),
                 ),
+                penalty_factor=round(float((result.metadata or {}).get('penalty_factor', 1.0)), 4),
                 skill_overlap=round(result.skill_overlap, 4),
                 keyword_overlap=round(result.keyword_overlap, 4),
                 skills=result.ner_skills or [],
@@ -498,9 +563,9 @@ async def rank_pdfs(
 
 
 @app.post("/extract", summary="Extract Entities from Resume")
-async def extract_entities(resume_text: str):
+async def extract_entities(request: ExtractRequest):
     """
-    Extract entities (skills, experience, education) from a resume.
+    Extract entities (skills, experience, education) from a resume (JSON body).
     """
     global pipeline
     
@@ -511,7 +576,7 @@ async def extract_entities(resume_text: str):
         )
     
     try:
-        extraction = pipeline.extractor.extract(resume_text)
+        extraction = pipeline.extractor.extract(request.resume_text)
         return extraction
     
     except Exception as e:

@@ -14,6 +14,21 @@ from typing import Dict, List, Optional, Set
 logger = logging.getLogger(__name__)
 
 
+# Common English/resume words that collide case-insensitively with skill
+# names/aliases (e.g., CSS preprocessor LESS vs "less experience", Next.js vs
+# "next steps", Computer Vision vs "CV", REST vs "rest of"). Blocked even when
+# present in a pre-built skill_db.json.
+AMBIGUOUS_SINGLE_WORD_ALIASES: Set[str] = {
+    "less",
+    "cv",
+    "next",
+    "rest",
+    "spring",
+    "es",
+    "tf",
+}
+
+
 class SkillTrie:
     """Aho-Corasick trie for high-speed skill matching."""
 
@@ -42,7 +57,7 @@ class SkillTrie:
             aliases = [a.lower().strip() for a in entry.get("aliases", [name.lower()])]
 
             for alias in aliases:
-                if alias and alias not in self._canonical:
+                if alias and alias not in AMBIGUOUS_SINGLE_WORD_ALIASES and alias not in self._canonical:
                     self._canonical[alias] = name
                     self._categories[name] = cat
                     self._all_patterns.append(alias)

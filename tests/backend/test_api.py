@@ -169,7 +169,7 @@ class TestExtractEndpoint:
         with TestClient(app) as client:
             response = client.post(
                 "/extract",
-                params={"resume_text": sample_resume_text},
+                json={"resume_text": sample_resume_text},
             )
 
         # Without pipeline initialized, this returns 503
@@ -188,7 +188,7 @@ class TestExtractEndpoint:
         with TestClient(app) as client:
             response = client.post(
                 "/extract",
-                params={"resume_text": ""},
+                json={"resume_text": ""},
             )
 
         if response.status_code == 503:

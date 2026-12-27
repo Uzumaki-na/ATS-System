@@ -31,6 +31,10 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 # Florex occupation → our 24 ATS categories
 # ---------------------------------------------------------------------------
+# Note: Project_manager is intentionally excluded by default because Florex
+# mixes IT PMs and non-IT/BizDev PMs under one label; mapping all of them to
+# BUSINESS-DEVELOPMENT poisoned the classifier (22.2% IT -> BD error rate).
+# Pass --include_pm to include it for ablation experiments.
 FLOREX_TO_CATEGORY = {
     "Software_Developer": "INFORMATION-TECHNOLOGY",
     "Front_End_Developer": "INFORMATION-TECHNOLOGY",
@@ -41,7 +45,6 @@ FLOREX_TO_CATEGORY = {
     "Network_Administrator": "INFORMATION-TECHNOLOGY",
     "Systems_Administrator": "INFORMATION-TECHNOLOGY",
     "Security_Analyst": "INFORMATION-TECHNOLOGY",
-    "Project_manager": "BUSINESS-DEVELOPMENT",
 }
 
 
@@ -62,6 +65,8 @@ def build_florex_csv(
     min_text_length: int = 50,
     max_per_category: int = 500,
     seed: int = 42,
+    include_pm: bool = False,
+    drop_conflicting_multilabel: bool = True,
 ):
     """
     Build a CategoryDataset-compatible CSV from florex data.
@@ -82,11 +87,16 @@ def build_florex_csv(
     lab_files = sorted(florex_dir.glob("*.lab"))
     logger.info(f"Found {len(lab_files)} florex lab files")
 
+    label_map = dict(FLOREX_TO_CATEGORY)
+    if include_pm:
+        label_map["Project_manager"] = "BUSINESS-DEVELOPMENT"
+
     # First pass: collect valid samples per category without capping
     category_pool = {}  # ats_category -> list of row dicts
     skipped_no_mapping = 0
     skipped_no_text = 0
     skipped_short = 0
+    skipped_conflicting = 0
     multi_label_count = 0
 
     for lab_path in lab_files:
@@ -100,13 +110,19 @@ def build_florex_csv(
 
         ats_categories = set()
         for label in labels:
-            mapped = FLOREX_TO_CATEGORY.get(label)
+            mapped = label_map.get(label)
             if mapped:
                 ats_categories.add(mapped)
 
         if not ats_categories:
             skipped_no_mapping += 1
             continue
+
+        if len(ats_categories) > 1:
+            multi_label_count += 1
+            if drop_conflicting_multilabel:
+                skipped_conflicting += 1
+                continue
 
         txt_path = florex_dir / f"{stem}.txt"
         if not txt_path.exists():
@@ -119,9 +135,6 @@ def build_florex_csv(
         if len(clean_text) < min_text_length:
             skipped_short += 1
             continue
-
-        if len(ats_categories) > 1:
-            multi_label_count += 1
 
         for cat in sorted(ats_categories):
             row = {
@@ -163,6 +176,7 @@ def build_florex_csv(
     logger.info(f"Rows written: {len(rows)}")
     logger.info(f"Max per category: {'unlimited' if max_per_category == 0 else max_per_category}")
     logger.info(f"Multi-label (mapped to >1 ATS cat): {multi_label_count}")
+    logger.info(f"Skipped — conflicting multi-label: {skipped_conflicting}")
     logger.info(f"Skipped — no mapping: {skipped_no_mapping}")
     logger.info(f"Skipped — no text file: {skipped_no_text}")
     logger.info(f"Skipped — text too short: {skipped_short}")
@@ -177,5 +191,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Build florex dataset CSV")
     parser.add_argument("--max_per_category", type=int, default=500,
                         help="Max samples per category (0 = unlimited)")
+    parser.add_argument("--include_pm", action="store_true",
+                        help="Include ambiguous Project_manager -> BUSINESS-DEVELOPMENT mapping")
+    parser.add_argument("--keep_conflicting", action="store_true",
+                        help="Keep duplicate rows for resumes mapping to >1 ATS category")
     args = parser.parse_args()
-    build_florex_csv(max_per_category=args.max_per_category)
+    build_florex_csv(
+        max_per_category=args.max_per_category,
+        include_pm=args.include_pm,
+        drop_conflicting_multilabel=not args.keep_conflicting,
+    )

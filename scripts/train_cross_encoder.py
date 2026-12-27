@@ -310,10 +310,11 @@ def train(args):
         counts = loaders['label_counts']
         total = sum(counts.values())
         n_classes = len(counts)
-        # Inverse frequency: w_i = total / (n_classes * count_i)
+        # Inverse frequency: w_i = total / (n_classes * count_i), moved to device
         class_weights = torch.tensor(
             [total / (n_classes * counts.get(i, 1)) for i in range(n_classes)],
             dtype=torch.float32,
+            device=device,
         )
         logger.info(f"Class weights (inverse frequency): "
                     f"{dict(zip(['Bad Fit','Potential Fit','Good Fit'], class_weights.tolist()))}")

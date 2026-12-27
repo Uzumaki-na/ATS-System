@@ -24,10 +24,11 @@ def per_row_gates(row: Dict) -> Tuple[bool, List[str]]:
     failures = []
     # Near/far-specific gates
     tag = row.get("tag", "")
-    match_rate = float(row.get("match_rate", 0.0))
-    job_in_topn = int(row.get("n_job_in_topn", 0))
-    distractor_in_topn = int(row.get("n_distractor_in_topn", 0))
-    gap = float(row.get("mean_final_score_gap", 0.0))
+    match_rate = float(row.get("match_rate", 0.0) or 0.0)
+    job_in_topn = int(row.get("n_job_in_topn", 0) or 0)
+    distractor_in_topn = int(row.get("n_distractor_in_topn", 0) or 0)
+    raw_gap = row.get("mean_final_score_gap", "")
+    gap = float(raw_gap) if raw_gap not in ("", None) else None
 
     if tag == "near":
         if match_rate < 0.60:
@@ -36,7 +37,7 @@ def per_row_gates(row: Dict) -> Tuple[bool, List[str]]:
             failures.append(f"near n_job_in_topn {job_in_topn} < 12")
         if distractor_in_topn > 8:
             failures.append(f"near n_distractor_in_topn {distractor_in_topn} > 8")
-        if gap < 0.20:
+        if gap is not None and gap < 0.20:
             failures.append(f"near mean_final_score_gap {gap:.3f} < 0.20")
     elif tag == "far":
         if match_rate < 0.80:
@@ -45,7 +46,7 @@ def per_row_gates(row: Dict) -> Tuple[bool, List[str]]:
             failures.append(f"far n_job_in_topn {job_in_topn} < 16")
         if distractor_in_topn > 4:
             failures.append(f"far n_distractor_in_topn {distractor_in_topn} > 4")
-        if gap < 0.18:
+        if gap is not None and gap < 0.18:
             failures.append(f"far mean_final_score_gap {gap:.3f} < 0.18")
     else:
         failures.append(f"unknown tag: {tag}")

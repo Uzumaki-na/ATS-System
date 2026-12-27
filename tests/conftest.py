@@ -38,6 +38,7 @@ CROSS_ENCODER_TRAINING_SUMMARY = CHECKPOINT_DIR / "cross_encoder" / "training_su
 DATASET_DIR = PROJECT_ROOT / "datasets"
 CATEGORY_CSV = DATASET_DIR / "category_resumes" / "Resume.csv"
 SCORE_TRAIN_CSV = DATASET_DIR / "score dataset" / "train.csv"
+SCORE_TEST_CSV = DATASET_DIR / "score dataset" / "split_clean" / "test.csv"
 SCORE_TRAIN_NEG_CSV = DATASET_DIR / "score dataset" / "train_with_negatives.csv"
 
 CONFIG_PATH = PROJECT_ROOT / "config.yaml"
@@ -83,8 +84,8 @@ def real_category_encoder(category_encoder_checkpoint: Path, device: str):
     """Lazy-load the real CategoryEncoder from trained checkpoint (session-scoped).
 
     Loads once per test session; all category_encoder tests share the instance.
-    Distribution: DistilBERT-24-class (trained with florex-augmented data).
-    Best val metrics: accuracy=0.8161, f1_macro=0.7864.
+    Distribution: DistilBERT-24-class (trained on zero-leakage split_clean).
+    Unseen test metrics: accuracy=0.7992, f1_macro=0.7714, ece=0.0536.
     """
     import torch
     from models.category_encoder import CategoryEncoder
@@ -153,6 +154,16 @@ def score_dataframe(score_dataset_path: Path):
     df = pd.read_csv(str(score_dataset_path), encoding="utf-8")
     assert len(df) == 122560, f"Expected 122560 rows, got {len(df)}"
     return df
+
+
+@pytest.fixture(scope="session")
+def score_test_dataframe():
+    """Load split/test.csv for cross-encoder evaluation (avoids training CSV)."""
+    import pandas as pd
+
+    if not SCORE_TEST_CSV.exists():
+        pytest.skip(f"Split test CSV not found: {SCORE_TEST_CSV}")
+    return pd.read_csv(str(SCORE_TEST_CSV), encoding="utf-8")
 
 
 @pytest.fixture

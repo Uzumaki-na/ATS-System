@@ -85,17 +85,12 @@ inference:
     enable_custom_rules: true
     skill_extractor_mode: "trie"  # "trie" | "regex" | "skillner" | "hf_ner"
     # GLiNER zero-shot NER for experience JOB TITLES only. Enabled: the medium
-    # model (~780MB cached in HF_HOME) + its leaf deps are now baked into the prod
+    # model (~780MB cached in HF_HOME) + its leaf deps are baked into the prod
     # image (Dockerfile installs gliner --no-deps; requirements-prod.txt carries
-    # onnxruntime/sentencepiece/tqdm — kept separate from gliner because gliner
-    # pins transformers<5.7.0 and would otherwise downgrade the proven 5.14.1).
-    # Titles come from GLiNER whole-span extraction (catches 'Systems
-    # Administrator' the regex keyword-list misses); education stays regex
-    # (segmented on dot-SPACE in _extract_education, which also catches the
-    # abbreviation degrees A.S./B.S./M.S./Ph.D. that bare split('.') shattered).
-    # Verified live on 10089434.pdf: +2 titles incl 'Systems Administrator', zero
-    # regression on skills/years/education. On load/inference failure it silently
-    # falls back to the regex title path, so a GLiNER fault can't break Tier 3.
+    # onnxruntime/sentencepiece/tqdm because gliner pins transformers<5.7.0).
+    # Education stays regex (segmented on dot-SPACE in _extract_education).
+    # On load failure, gliner_status reports "fallback_regex" and Tier 3 falls
+    # back to regex titles.
     use_gliner: true
     gliner_model: "urchade/gliner_medium-v2.1"  # small is marginal on full-resume text
 
@@ -241,17 +236,16 @@ entity_types:
 # ============================================
 data:
   raw:
-    # Model 1: Cross-Encoder Data (Resume-JD pairs with compatibility scores)
-    # Source: nonameee12233/job-resume-matching (HuggingFace, MIT license)
-    # 122K pairs with final_score (0.43-0.76), label_strength, 6 scoring dims
+    # Model 1: Cross-Encoder Data (entity-disjoint split with balanced cross-cat negatives)
+    # Built by scripts/prepare_clean_splits.py from datasets/cross_encoder_raw/
     cross_encoder:
-      train: "datasets/score dataset/split/train.csv"
-      validation: "datasets/score dataset/split/val.csv"
+      train: "datasets/score dataset/split_clean/train.csv"
+      validation: "datasets/score dataset/split_clean/val.csv"
       # Schema: resume_text, job_description, ats_score, label, label_name
 
     # Model 2: Category Encoder Data (Resume classification, 24 categories)
-    # Source: swamy1418/Resume_Categorization (HuggingFace, 2484 resumes)
-    category_csv: "datasets/category_resumes/Resume.csv"
+    # Stratified zero-PDF-leak split built by scripts/prepare_clean_splits.py
+    category_csv: "datasets/category_resumes/split_clean/train.csv"
     # Schema: ID, Resume_str, Resume_html, Category
     # Note: HUMAN-RESOURCES in config = HR in original dataset (already mapped in CSV)
 

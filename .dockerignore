@@ -38,6 +38,11 @@ dist/
 # Outputs
 logs/
 reports/
+mlruns/
+mlflow.db
+evaluation_report.*
+audit_tests/
+scripts/probes/
 
 # Large data/artifacts
 datasets/

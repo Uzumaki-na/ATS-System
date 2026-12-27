@@ -27,6 +27,7 @@ export interface ApiCandidateOutput {
   label: string;
   label_probabilities: ApiLabelProbability;
   category: ApiCategoryResult;
+  penalty_factor?: number;
   skill_overlap: number;
   keyword_overlap: number;
   skills: string[];

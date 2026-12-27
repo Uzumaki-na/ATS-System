@@ -275,8 +275,8 @@ class MultiHeadCrossEncoder(nn.Module):
     
     @classmethod
     def load(cls, path: str, device: str = 'cuda') -> 'MultiHeadCrossEncoder':
-        """Load model weights."""
-        checkpoint = torch.load(path, map_location=device)
+        """Load model weights safely using ``weights_only=True``."""
+        checkpoint = torch.load(path, map_location=device, weights_only=True)
         
         model = cls(
             pretrained_model_name=checkpoint['pretrained_model_name'],
@@ -318,10 +318,14 @@ class CrossEncoderTrainer:
         class_weights: Optional[torch.Tensor] = None,
     ):
         self.model = model
-        self.device = device
-        self.fp16 = fp16
-        self.gradient_accumulation_steps = gradient_accumulation_steps
-        self.class_weights = class_weights
+        self.device = torch.device(device)
+        self.fp16 = fp16 and self.device.type == 'cuda'
+        self.gradient_accumulation_steps = max(1, gradient_accumulation_steps)
+        # Keep class_weights on the same device as training tensors so FP16 and
+        # FP32 branches behave identically without CUDA/CPU mismatch crashes.
+        self.class_weights = (
+            class_weights.to(self.device) if class_weights is not None else None
+        )
 
         # Optional torch.compile — fuse ops, reduce Python overhead (~20-30%).
         # Triton handles kernel compilation; cache dir avoids recompiling each run.
@@ -337,7 +341,7 @@ class CrossEncoderTrainer:
 
         # Optimizer with optional fused kernels (requires CUDA + PyTorch >= 2.0)
         adam_kwargs = {'lr': learning_rate, 'weight_decay': weight_decay}
-        if fused_adam and device == 'cuda':
+        if fused_adam and self.device.type == 'cuda':
             try:
                 self.optimizer = torch.optim.AdamW(model.parameters(), fused=True, **adam_kwargs)
             except (TypeError, RuntimeError):
@@ -371,8 +375,8 @@ class CrossEncoderTrainer:
                 self.optimizer, factor=1.0, total_iters=1
             )
 
-        # Gradient scaler for FP16
-        self.scaler = torch.cuda.amp.GradScaler() if fp16 else None
+        # Gradient scaler for FP16 (modern torch.amp API)
+        self.scaler = torch.amp.GradScaler('cuda', enabled=self.fp16) if self.fp16 else None
     
     def train_epoch(
         self,
@@ -410,27 +414,9 @@ class CrossEncoderTrainer:
             target_score = batch['score'].to(self.device)
             target_class = batch['label'].to(self.device)
 
-            # Mixed precision training
-            if self.fp16:
-                with torch.cuda.amp.autocast():
-                    loss, loss_dict = self.model.get_loss(
-                        input_ids, attention_mask,
-                        target_score, target_class,
-                        regression_weight, classification_weight,
-                        token_type_ids=token_type_ids
-                    )
-                    loss = loss / self.gradient_accumulation_steps
-
-                self.scaler.scale(loss).backward()
-
-                if (batch_idx + 1) % self.gradient_accumulation_steps == 0:
-                    self.scaler.unscale_(self.optimizer)
-                    torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
-                    self.scaler.step(self.optimizer)
-                    self.scaler.update()
-                    self.optimizer.zero_grad()
-                    self.scheduler.step()
-            else:
+            # Unified forward/loss call so class_weights apply identically in
+            # both FP16 (autocast) and FP32 modes.
+            with torch.amp.autocast(device_type=self.device.type, enabled=self.fp16):
                 loss, loss_dict = self.model.get_loss(
                     input_ids, attention_mask,
                     target_score, target_class,
@@ -439,13 +425,23 @@ class CrossEncoderTrainer:
                     class_weights=self.class_weights,
                 )
                 loss = loss / self.gradient_accumulation_steps
+
+            if self.fp16:
+                self.scaler.scale(loss).backward()
+            else:
                 loss.backward()
 
-                if (batch_idx + 1) % self.gradient_accumulation_steps == 0:
+            if (batch_idx + 1) % self.gradient_accumulation_steps == 0:
+                if self.fp16:
+                    self.scaler.unscale_(self.optimizer)
+                    torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
+                    self.scaler.step(self.optimizer)
+                    self.scaler.update()
+                else:
                     torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
                     self.optimizer.step()
-                    self.optimizer.zero_grad()
-                    self.scheduler.step()
+                self.optimizer.zero_grad()
+                self.scheduler.step()
 
             total_loss += loss_dict['total_loss']
             total_regression_loss += loss_dict.get('regression_loss', 0.0)
@@ -529,12 +525,13 @@ class CrossEncoderTrainer:
         pbar.close()
 
         # Calculate metrics
-        from sklearn.metrics import accuracy_score, mean_squared_error, f1_score
+        from sklearn.metrics import accuracy_score, mean_absolute_error, mean_squared_error, f1_score
 
         metrics = {
             'val_loss': total_loss / len(dataloader),
             'accuracy': accuracy_score(all_targets, all_predictions),
             'mse': mean_squared_error(all_score_targets, all_scores),
+            'mae': mean_absolute_error(all_score_targets, all_scores),
             'f1_macro': f1_score(all_targets, all_predictions, average='macro'),
             'f1_weighted': f1_score(all_targets, all_predictions, average='weighted')
         }

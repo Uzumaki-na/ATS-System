@@ -202,8 +202,8 @@ class CategoryEncoder(nn.Module):
     
     @classmethod
     def load(cls, path: str, device: str = 'cuda') -> 'CategoryEncoder':
-        """Load model weights."""
-        checkpoint = torch.load(path, map_location=device)
+        """Load model weights safely using ``weights_only=True``."""
+        checkpoint = torch.load(path, map_location=device, weights_only=True)
 
         model = cls(
             pretrained_model_name=checkpoint['pretrained_model_name'],
@@ -248,9 +248,11 @@ class CategoryEncoderTrainer:
         total_training_steps: int | None = None,
     ):
         self.model = model
-        self.device = device
-        self.use_amp = use_amp and device.type == 'cuda'
+        self.device = torch.device(device)
+        self.use_amp = use_amp and self.device.type == 'cuda'
         self.gradient_accumulation_steps = max(1, gradient_accumulation_steps)
+        # Keep GradScaler persistent across epochs so dynamic loss scaling survives.
+        self.scaler = torch.amp.GradScaler('cuda', enabled=self.use_amp)
 
         # Optimizer
         self.optimizer = torch.optim.AdamW(
@@ -292,8 +294,7 @@ class CategoryEncoderTrainer:
         num_batches = 0
         running_loss = 0.0
 
-        # GradScaler for FP16 — only instantiated when use_amp is True
-        scaler = torch.amp.GradScaler(enabled=self.use_amp)
+        self.optimizer.zero_grad()
 
         pbar = tqdm(
             dataloader,
@@ -302,8 +303,6 @@ class CategoryEncoderTrainer:
             ncols=100,
             bar_format="{l_bar}{bar}| {n_fmt}/{total_fmt} [{elapsed}<{remaining}, {rate_fmt}]  {postfix}"
         )
-
-        self.optimizer.zero_grad()
 
         for batch_idx, batch in enumerate(pbar):
             input_ids = batch['input_ids'].to(self.device)
@@ -317,7 +316,7 @@ class CategoryEncoderTrainer:
 
             # Backward pass with optional GradScaler
             if self.use_amp:
-                scaler.scale(loss).backward()
+                self.scaler.scale(loss).backward()
             else:
                 loss.backward()
 
@@ -326,10 +325,10 @@ class CategoryEncoderTrainer:
             # Gradient accumulation: step optimizer every N batches
             if (batch_idx + 1) % self.gradient_accumulation_steps == 0:
                 if self.use_amp:
-                    scaler.unscale_(self.optimizer)
+                    self.scaler.unscale_(self.optimizer)
                     torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
-                    scaler.step(self.optimizer)
-                    scaler.update()
+                    self.scaler.step(self.optimizer)
+                    self.scaler.update()
                 else:
                     torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
                     self.optimizer.step()

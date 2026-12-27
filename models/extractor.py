@@ -13,6 +13,7 @@ import torch.nn as nn
 import spacy
 import re
 import logging
+from datetime import datetime
 from typing import Dict, List, Tuple, Optional, Any
 from collections import defaultdict
 from pathlib import Path
@@ -101,9 +102,11 @@ class ResumeExtractor:
         # HuggingFace NER pipeline (lazy-loaded)
         self._ner_pipeline = None
 
-        # GLiNER zero-shot NER for education degrees + experience titles
-        # (lazy-loaded; None until _ensure_gliner() succeeds). See use_gliner.
+        # GLiNER zero-shot NER for experience job titles (lazy-loaded).
         self._gliner_model = None
+        self.gliner_available: bool = False
+        self.gliner_status: str = "pending" if self.use_gliner else "disabled"
+        self.gliner_error: Optional[str] = None
 
         # Aho-Corasick trie (default mode) — 31K+ skills, instant match
         self._skill_trie = None
@@ -166,10 +169,8 @@ class ResumeExtractor:
     def _ensure_gliner(self) -> bool:
         """Lazy-load GLiNER once; return whether it is usable.
 
-        On ANY failure (not installed, offline, OOM) it logs and leaves the model
-        None, so extract() silently falls back to the proven regex title path.
-        The proven Tier-3 path can never be broken by a GLiNER fault. (Education
-        is regex-only by design — see use_gliner.)
+        On failure, logs clearly, records ``gliner_status`` / ``gliner_error``
+        for health/telemetry visibility, and falls back to regex titles.
         """
         if self._gliner_model is not None:
             return True
@@ -178,13 +179,20 @@ class ResumeExtractor:
         try:
             from gliner import GLiNER
             self._gliner_model = GLiNER.from_pretrained(self.gliner_model)
+            self.gliner_available = True
+            self.gliner_status = "loaded"
+            self.gliner_error = None
             logger.info("GLiNER loaded (%s) for experience-title spans",
                         self.gliner_model)
             return True
-        except Exception:
+        except Exception as exc:
+            self.gliner_available = False
+            self.gliner_status = "fallback_regex"
+            self.gliner_error = f"{type(exc).__name__}: {exc}"
             logger.warning(
-                "GLiNER load failed — falling back to regex title "
+                "GLiNER load failed (%s) — falling back to regex title "
                 "extraction. Install: pip install gliner",
+                self.gliner_error,
                 exc_info=True,
             )
             self._gliner_model = None
@@ -515,13 +523,18 @@ class ResumeExtractor:
 
         self._extract_experience_years(text, result)
 
-    def _extract_experience_years(self, text: str, result: Dict):
+    def _extract_experience_years(
+        self,
+        text: str,
+        result: Dict,
+        reference_year: Optional[int] = None,
+    ):
         """Years of experience from explicit mentions + date-range spans.
 
-        Proven scored signal (verified on the served path); shared by both the
-        regex fallback and the GLiNER path. No titles here — GLiNER owns those
-        when enabled, the regex owns them when not.
+        Uses ``datetime.now().year`` for ongoing ("Present") roles unless
+        ``reference_year`` is injected (for deterministic unit tests).
         """
+        current_year = reference_year if reference_year is not None else datetime.now().year
         years_total = 0.0
         years_patterns = [
             r'(\d+)\+?\s*(?:years?|yrs?)\s+(?:of\s+)?experience',
@@ -558,7 +571,7 @@ class ResumeExtractor:
             end_parts = re.findall(r'\b(\d{4})\b', end_str) if not is_present else []
             if start_parts:
                 start_year = int(start_parts[0])
-                end_year = 2026 if is_present else (int(end_parts[0]) if end_parts else start_year + 1)
+                end_year = current_year if is_present else (int(end_parts[0]) if end_parts else start_year + 1)
                 date_ranges_found.append(max(1, end_year - start_year))
                 matched_spans.append((m.start(), m.end()))
 
@@ -569,7 +582,7 @@ class ResumeExtractor:
             start_str, end_str = m.group(1), m.group(2)
             is_present = end_str.lower() in ('present', 'current', 'now')
             start_year = int(start_str)
-            end_year = 2026 if is_present else int(end_str)
+            end_year = current_year if is_present else int(end_str)
             date_ranges_found.append(max(1, end_year - start_year))
             matched_spans.append((m.start(), m.end()))
 

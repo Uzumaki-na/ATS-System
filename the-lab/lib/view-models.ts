@@ -79,18 +79,18 @@ function _deriveEducationLevel(education: string[]): Candidate["educationLevel"]
 
 /**
  * Convert a backend ApiCandidateOutput (snake_case) into a frontend
- * Candidate (camelCase), deriving sensible values for the radar chart
- * and other display-only fields the backend doesn't compute directly.
+ * Candidate (camelCase), deriving values for the radar chart and
+ * display-only fields the backend does not expose separately.
  *
- * Derived radar axes:
- *   semantic  ← label_probabilities.good_fit  (confidence it's a fit)
- *   syntax    ← keyword_overlap               (textual keyword match)
- *   experience ← experience_years / 15        (normalised to 0-1 cap)
- *   education  ← 0.8 if education list non-empty, else 0.2
- *   keywords   ← skill_overlap                (skill match)
+ * Derived radar axes (honest mapping):
+ *   semantic   ← label_probabilities.good_fit  (classification-head P(Good Fit))
+ *   syntax     ← keyword_overlap               (token Jaccard overlap)
+ *   experience ← min(1, experience_years / 15) (normalised to 0–1 cap)
+ *   education  ← 0.8 if education list non-empty, else 0.2 (presence indicator)
+ *   keywords   ← skill_overlap                 (SkillTrie Jaccard overlap)
  *
- * Penalties only reflect what the backend applies (category mismatch).
- * Entity "chain" is a simplified summary of what was extracted.
+ * Penalties reflect the backend's actual soft ``penalty_factor`` when
+ * provided (falling back to 0.5 for older API responses).
  */
 export function apiCandidateToView(api: ApiCandidateOutput): Candidate {
   const skillPct = Math.round(Math.min(1, Math.max(0, api.skill_overlap)) * 100);
@@ -103,10 +103,17 @@ export function apiCandidateToView(api: ApiCandidateOutput): Candidate {
   const eduScore = api.education.length > 0 ? 0.8 : 0.2;
   const kwScore = Math.round(Math.min(1, Math.max(0, api.skill_overlap)) * 10000) / 10000;
 
-  /* ── Penalties ── */
+  /* ── Penalties (use real backend penalty_factor when present) ── */
   const penalties: PenaltyItem[] = [];
   if (!api.category.match) {
-    penalties.push({ reason: "Category mismatch", multiplier: 0.5 });
+    const multiplier =
+      typeof api.penalty_factor === "number" && Number.isFinite(api.penalty_factor)
+        ? Math.round(Math.min(1, Math.max(0, api.penalty_factor)) * 10000) / 10000
+        : 0.5;
+    penalties.push({
+      reason: multiplier > 0.5 ? "Related category penalty" : "Category mismatch",
+      multiplier,
+    });
   }
 
   /* ── Entity info (simplified summary) ── */

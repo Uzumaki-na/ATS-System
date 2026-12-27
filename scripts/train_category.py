@@ -156,6 +156,13 @@ def parse_args():
         help='Number of data loading workers'
     )
     parser.add_argument(
+        '--select_metric',
+        type=str,
+        choices=['val_loss', 'f1_macro'],
+        default='val_loss',
+        help='Validation metric used for best-checkpoint selection and early stopping (default: val_loss to prevent overconfident overfitting)'
+    )
+    parser.add_argument(
         '--seed',
         type=int,
         default=42,
@@ -389,8 +396,10 @@ def train(args):
     
     logger.info(f"Category mapping loaded: {len(name_to_id)} categories")
     
-    # Training loop — best model tracked by macro F1 for robustness on
-    # imbalanced categories; early stopping with configurable patience.
+    # Training loop — track best model by val_loss (default) to avoid
+    # selecting heavily overfit/overconfident checkpoints, or f1_macro if requested.
+    select_metric = getattr(args, 'select_metric', 'val_loss')
+    best_score = float('inf') if select_metric == 'val_loss' else -float('inf')
     best_val_f1 = 0.0
     best_metrics = {}
     training_history = []
@@ -425,21 +434,28 @@ def train(args):
                 f"F1 (Weighted): {val_metrics.get('f1_weighted', 0):.4f}"
             )
 
-            # Use macro F1 for best model selection (more robust for
-            # imbalanced multi-class than accuracy).
             current_f1 = val_metrics.get('f1_macro', 0)
-            if current_f1 > best_val_f1:
-                best_val_f1 = current_f1
+            current_loss = val_metrics.get('val_loss', float('inf'))
+            if select_metric == 'val_loss':
+                improved = current_loss < best_score
+                metric_value = current_loss
+            else:
+                improved = current_f1 > best_score
+                metric_value = current_f1
+
+            if improved:
+                best_score = metric_value
+                best_val_f1 = max(best_val_f1, current_f1)
                 best_metrics = val_metrics.copy()
                 epochs_no_improve = 0
 
                 checkpoint_path = os.path.join(args.output_dir, 'best_model.pt')
                 model.save(checkpoint_path, category_to_idx=dataset.category_to_idx)
-                logger.info(f"  >> New best model saved! F1: {best_val_f1:.4f}")
+                logger.info(f"  >> New best model saved! {select_metric}={metric_value:.4f} (F1={current_f1:.4f}, loss={current_loss:.4f})")
             elif early_stopping_patience > 0:
                 epochs_no_improve += 1
                 logger.info(
-                    f"  No F1 improvement for {epochs_no_improve}/{early_stopping_patience} epochs"
+                    f"  No {select_metric} improvement for {epochs_no_improve}/{early_stopping_patience} epochs"
                 )
                 if epochs_no_improve >= early_stopping_patience:
                     logger.info(f"Early stopping triggered at epoch {epoch}")

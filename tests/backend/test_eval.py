@@ -139,11 +139,10 @@ class TestCategoryEncoderAccuracy:
         print(f"\n[B-M1] Category encoder held-out accuracy: {acc:.4f} "
               f"({len(all_targets)} samples)")
 
-        # The model achieved 81.45% during training best; held-out should
-        # be somewhat lower but still meaningful
+        # Retrained zero-leakage model achieves ~0.799 accuracy on unseen test.csv
         assert acc >= 0.60, (
             f"Category encoder accuracy {acc:.3f} is below 0.60 — "
-            f"model may be degraded (training best was 0.8145)"
+            f"model may be degraded (unseen test baseline is 0.7992)"
         )
 
 
@@ -154,21 +153,15 @@ class TestCategoryEncoderAccuracy:
 class TestCrossEncoderRegression:
     """B-M2 — Cross-encoder regression MSE is within acceptable bounds."""
 
-    def test_regression_mse_on_held_out(self, real_cross_encoder, score_dataframe, device):
-        """Evaluate cross-encoder regression head on held-out 10% of score dataset."""
+    def test_regression_mse_on_held_out(self, real_cross_encoder, score_test_dataframe, device):
+        """Evaluate cross-encoder regression head on split/test.csv (not train.csv)."""
         from transformers import AutoTokenizer
         from sklearn.metrics import mean_squared_error
 
         tokenizer = AutoTokenizer.from_pretrained("bert-base-uncased", token=False)
         from data.loaders import validate_score
 
-        # Hold out 10% (stratified is expensive; random sample is fine for eval)
-        df = score_dataframe.sample(frac=1, random_state=42).reset_index(drop=True)
-        split_idx = int(len(df) * 0.9)
-        val_df = df.iloc[split_idx:]
-
-        # Take a manageable subset (eval on 500 pairs to keep reasonable test time)
-        val_df = val_df.head(500)
+        val_df = score_test_dataframe.sample(n=min(500, len(score_test_dataframe)), random_state=42)
 
         if len(val_df) == 0:
             pytest.skip("No validation samples available")
@@ -197,8 +190,15 @@ class TestCrossEncoderRegression:
                 )
                 input_ids = encoding["input_ids"].to(device)
                 attention_mask = encoding["attention_mask"].to(device)
+                token_type_ids = encoding.get("token_type_ids")
+                if token_type_ids is not None:
+                    token_type_ids = token_type_ids.to(device)
 
-                outputs = real_cross_encoder.predict(input_ids, attention_mask)
+                outputs = real_cross_encoder.predict(
+                    input_ids,
+                    attention_mask,
+                    token_type_ids=token_type_ids,
+                )
                 pred_score = outputs["score"].item()
 
                 predictions.append(pred_score)

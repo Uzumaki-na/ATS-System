@@ -103,44 +103,32 @@ def _default_jd_for_category(category: str) -> str:
     return _default_accountant_jd()
 
 
-def _calculate_ndcg(results_json: List[Dict], k: Optional[int] = None) -> float:
-    if ndcg_score is None or not results_json:
+def _calculate_ndcg(
+    results_json: List[Dict],
+    job_category: str,
+    n_relevant_total: Optional[int] = None,
+    k: Optional[int] = None,
+) -> float:
+    """Compute non-circular binary ground-truth NDCG from ``true_category``.
+
+    Relevance is 1 if ``r['true_category'] == job_category``, else 0.
+    Uses ``n_relevant_total`` (when provided) to compute the true ideal DCG
+    denominator rather than only the returned top-K subset.
+    """
+    if not results_json:
         return 0.0
 
-    predicted_scores = [float(r.get("final_score", 0.0) or 0.0) for r in results_json]
-    if not predicted_scores:
+    import math
+    target = validate_category(job_category)
+    top = results_json[:k] if k is not None else results_json
+    rels = [1.0 if validate_category(str(r.get("true_category", ""))) == target else 0.0 for r in top]
+    dcg = sum(rel / math.log2(i + 2) for i, rel in enumerate(rels))
+
+    ideal_ones = min(len(top), n_relevant_total) if n_relevant_total is not None else int(sum(rels))
+    if ideal_ones <= 0:
         return 0.0
-
-    def _get_prob(d: Dict, a: str, b: str) -> float:
-        v = d.get(a)
-        if v is None:
-            v = d.get(b)
-        try:
-            return float(v or 0.0)
-        except Exception:
-            return 0.0
-
-    true_relevance: List[float] = []
-    for r in results_json:
-        lp = r.get("label_probabilities") or {}
-        p_good = _get_prob(lp, "good_fit", "Good Fit")
-        p_potential = _get_prob(lp, "potential_fit", "Potential Fit")
-        if p_good > 0.0 or p_potential > 0.0:
-            true_relevance.append(3.0 * p_good + 2.0 * p_potential)
-            continue
-
-        label = (r.get("label") or "").strip()
-        if label == "Good Fit":
-            true_relevance.append(3.0)
-        elif label == "Potential Fit":
-            true_relevance.append(2.0)
-        else:
-            true_relevance.append(0.0)
-
-    if not true_relevance or max(true_relevance) <= 0.0:
-        return 0.0
-
-    return float(ndcg_score([true_relevance], [predicted_scores], k=k))
+    idcg = sum(1.0 / math.log2(i + 2) for i in range(ideal_ones))
+    return float(dcg / idcg) if idcg > 0 else 0.0
 
 
 MATRIX_JOB_CATEGORIES = [
@@ -427,7 +415,7 @@ def _pairwise_ranking_accuracy(
 
     total_pairs = len(job_scores) * len(dist_scores)
     if total_pairs == 0:
-        return {"pairwise_accuracy": 0.0, "pairwise_pairs": 0}
+        return {"pairwise_accuracy": None, "pairwise_pairs": 0}
 
     wins = 0.0
     for js in job_scores:
@@ -614,11 +602,35 @@ def main() -> int:
         score_summary = _score_breakdown(results_json, id_to_true, job_category, distractor_category)
         top10_summary = _topn_breakdown(results_json, id_to_true, job_category, distractor_category, n=10)
         pairwise = _pairwise_ranking_accuracy(results_json, id_to_true, job_category, distractor_category)
-        ndcg_all = _calculate_ndcg(results_json)
-        ndcg_10 = _calculate_ndcg(results_json, k=10)
+        ndcg_all = _calculate_ndcg(
+            results_json,
+            job_category=job_category,
+            n_relevant_total=len(job_candidates),
+        )
+        ndcg_10 = _calculate_ndcg(
+            results_json,
+            job_category=job_category,
+            n_relevant_total=len(job_candidates),
+            k=10,
+        )
         runtime_s = time.time() - t0
 
+        import subprocess
+        try:
+            git_sha = subprocess.check_output(
+                ["git", "rev-parse", "--short", "HEAD"], cwd=PROJECT_ROOT, text=True
+            ).strip()
+        except Exception:
+            git_sha = "unknown"
+
         return {
+            "provenance": {
+                "git_sha": git_sha,
+                "scoring_mode": (config.get("inference", {}).get("scoring", {}) or {}).get("mode", "weighted"),
+                "skill_extractor_mode": (config.get("inference", {}).get("tier3", {}) or {}).get("skill_extractor_mode", "trie"),
+                "candidate_pool_ids": [c["id"] for c in candidates],
+                "ndcg_definition": "binary_ground_truth_category_match",
+            },
             "job_category": job_category,
             "distractor_category": distractor_category,
             "tag": tag,

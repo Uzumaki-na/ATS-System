@@ -428,7 +428,7 @@ class CrossEncoderDataset(Dataset):
         # Load and preprocess data
         self.data = self._load_and_preprocess_data()
 
-        # Pre-tokenize all pairs once (122K x 512-token pairs — avoids
+        # Pre-tokenize all pairs once to avoid per-epoch CPU tokenization overhead.
         # per-epoch tokenizer cost which dominates training time).
         self._pre_tokenize()
 
@@ -610,7 +610,7 @@ class CrossEncoderDataset(Dataset):
     def _balance_classes(self):
         """Oversample minority classes so each class has ~median count.
 
-        Good Fit (label=2) is severely underrepresented (~0.2%). We oversample it
+        Good Fit (label=2) is severely underrepresented (~0.54% in split/train.csv). We oversample it
         (and moderately oversample Potential Fit) so the model sees a balanced
         distribution each epoch instead of defaulting to always predicting Bad Fit.
         """

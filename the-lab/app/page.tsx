@@ -14,7 +14,7 @@ const tiers = [
   {
     num: "T3",
     name: "Extractor",
-    detail: "spaCy NER",
+    detail: "SkillTrie + GLiNER + regex",
     items: ["Skills", "Keyword Overlap", "Jaccard"],
   },
   {
@@ -85,7 +85,7 @@ export default function Home() {
           <div className="stagger-delay space-y-8">
 
             <p className="animate-hero-reveal font-mono text-[13px] text-[#999]">
-              TriadRank Research Group &middot; July 2026 &middot; v1.0.0
+              TriadRank Research Group &middot; v1.0.1
             </p>
 
             <h1 className="animate-hero-reveal max-w-[860px] text-[clamp(2.2rem,6vw,4.5rem)] leading-[1.06] font-semibold text-[#F9F9F6] text-balance">
@@ -103,7 +103,7 @@ export default function Home() {
             <div className="animate-hero-reveal group relative rounded border border-[#333] bg-white/[0.02] overflow-hidden transition-all duration-500 hover:border-[#4488FF] hover:bg-white/[0.04] hover:shadow-[0_0_30px_rgba(68,136,255,0.12)]">
               <div className="border-b border-[#333] bg-white/[0.04] px-4 py-2 font-mono text-[11px] text-[#999] flex items-center gap-2">
                 <span className="inline-block size-1.5 rounded-full bg-[#4488FF] animate-pulse" />
-                pipeline/triadrank.py
+                pipeline/inference.py
               </div>
 
               <div className="p-5 overflow-x-auto">
@@ -114,7 +114,7 @@ export default function Home() {
                     <div className="p-3">
                       <div className="text-[10px] font-mono text-[#4488FF] font-semibold tracking-wider mb-1">TIER 3</div>
                       <div className="text-[13px] font-mono text-white font-semibold">Extractor</div>
-                      <div className="text-[9px] font-mono text-[#999] mb-2">spaCy NER</div>
+                      <div className="text-[9px] font-mono text-[#999] mb-2">SkillTrie + GLiNER</div>
                       <div className="h-px bg-[#333] mb-2" />
                       <div className="space-y-0.5">
                         <div className="text-[10px] font-mono text-[#aaa] flex items-center gap-1.5">
@@ -190,7 +190,7 @@ export default function Home() {
               </div>
 
               <div className="border-t border-[#333] bg-white/[0.02] px-4 py-1.5 font-mono text-[10px] text-[#999] text-right">
-                score(candidate, JD) = f<sub>ce</sub> &middot; P(category)
+                score = 0.50&middot;content + 0.30&middot;penalty<sub>cat</sub> + 0.20&middot;f<sub>ce</sub>
               </div>
             </div>
 
@@ -269,7 +269,7 @@ export default function Home() {
               <div className="mb-4 flex items-center gap-2">
                 <span className="inline-block h-2 w-2 rounded-full bg-[#0000FF] animate-pulse" />
                 <span className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
-                  Sample Score Breakdown
+                  Illustrative Score Breakdown (Mock Preview)
                 </span>
               </div>
               <div className="grid gap-6 md:grid-cols-2">
@@ -352,7 +352,7 @@ export default function Home() {
                 <span className="font-mono text-[13px] font-semibold text-[#111]">The Lab</span>
               </div>
               <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-                TriadRank ATS &middot; v1.0.0
+                TriadRank ATS &middot; v1.0.1
               </p>
             </div>
 

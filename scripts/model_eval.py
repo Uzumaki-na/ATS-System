@@ -275,11 +275,19 @@ def eval_cross_encoder(samples, max_samples=500):
             )
             input_ids = enc["input_ids"].to(device)
             attention_mask = enc["attention_mask"].to(device)
+            token_type_ids = enc.get("token_type_ids")
+            if token_type_ids is not None:
+                token_type_ids = token_type_ids.to(device)
             with torch.no_grad():
-                pred = model.predict(input_ids, attention_mask)
+                pred = model.predict(
+                    input_ids,
+                    attention_mask,
+                    token_type_ids=token_type_ids,
+                )
                 scores.extend(pred["score"].cpu().numpy().tolist())
         return scores
 
+    ce_summary = {}
     if it_resumes:
         it_jd = jds.get("INFORMATION-TECHNOLOGY", "Software engineering role.")
         scores_match = score_batch(it_resumes, it_jd)
@@ -289,13 +297,25 @@ def eval_cross_encoder(samples, max_samples=500):
         scores_cross = score_batch(it_resumes, bd_jd)
         print(f"{'IT resume × Business-Dev JD (mismatch)':<45} {np.mean(scores_cross):10.4f} {np.std(scores_cross):8.4f}")
 
-        # T-test approximation
+        # Welch/independent t-test + pooled within-group Cohen's d
         from scipy import stats as scipy_stats
         try:
-            t_stat, p_val = scipy_stats.ttest_ind(scores_match, scores_cross)
+            a = np.asarray(scores_match, dtype=float)
+            b = np.asarray(scores_cross, dtype=float)
+            t_stat, p_val = scipy_stats.ttest_ind(a, b)
+            pooled_var = ((len(a) - 1) * np.var(a, ddof=1) + (len(b) - 1) * np.var(b, ddof=1)) / max(1, len(a) + len(b) - 2)
+            cohen_d = float((np.mean(a) - np.mean(b)) / np.sqrt(max(pooled_var, 1e-12)))
             print(f"{'T-test p-value':<45} {p_val:>10.6f}")
-            print(f"{'Effect size (Cohen d)':<45} {(np.mean(scores_match)-np.mean(scores_cross))/np.std(scores_match+scores_cross):>10.4f}")
-        except:
+            print(f"{'Effect size (pooled Cohen d)':<45} {cohen_d:>10.4f}")
+            ce_summary = {
+                "it_match_mean": float(np.mean(a)),
+                "it_match_std": float(np.std(a)),
+                "it_bd_mean": float(np.mean(b)),
+                "it_bd_std": float(np.std(b)),
+                "p_value": float(p_val),
+                "cohen_d": cohen_d,
+            }
+        except Exception:
             pass
 
     # IT vs IT with same JD — should be similar but some spread
@@ -309,7 +329,7 @@ def eval_cross_encoder(samples, max_samples=500):
         # Lower spread means the model doesn't distinguish well between IT resumes
         print(f"  {'Interpretation: low spread = model sees IT resumes as similar':>60}")
 
-    return
+    return ce_summary
 
 
 # ── Part 3: Skill Extraction Recall ─────────────────────────────────
@@ -392,6 +412,7 @@ def eval_pipeline(samples, max_samples=30):
     print("-" * 65)
 
     results_by_cat = defaultdict(list)
+    label_counts = Counter()
     for s in eval_samples:
         try:
             jd = jds.get(s["category"], f"Professional role in {s['category']}.")
@@ -401,6 +422,7 @@ def eval_pipeline(samples, max_samples=30):
                 job_category=s["category"],
             )
             results_by_cat[s["category"]].append(r.final_score)
+            label_counts[r.label] += 1
         except Exception as e:
             print(f"  Error on {s['id']}: {e}")
 
@@ -428,15 +450,12 @@ def eval_pipeline(samples, max_samples=30):
             except Exception as e:
                 print(f"{cat_name:<25} ERROR: {e}")
 
-    # 3. Label distribution (reuse already scored results)
+    # 3. Label distribution (collected during scoring loop above)
     print(f"\n{'-' * 65}")
     print("LABEL DISTRIBUTION (Good Fit / Potential Fit / Bad Fit):")
-    label_counts = Counter()
-    for s in eval_samples:
-        if s["id"] in results_by_cat:
-            pass  # already scored above
+    total_labels = max(sum(label_counts.values()), 1)
     for label, count in label_counts.most_common():
-        print(f"  {label}: {count} ({100*count/max(sum(label_counts.values()),1):.1f}%)")
+        print(f"  {label}: {count} ({100 * count / total_labels:.1f}%)")
 
 
 # ── Part 5: Synthesis ───────────────────────────────────────────────
@@ -456,10 +475,15 @@ def synthesize(all_results):
             print(f"  [OK] Accuracy above 85%")
 
     # Cross-encoder analysis
-    if "cross" in all_results:
+    if all_results.get("cross"):
         cross = all_results["cross"]
-        print(f"\n[DATA] CROSS-ENCODER:")
-        # placeholder
+        print(
+            f"\n[DATA] CROSS-ENCODER: IT×IT={cross['it_match_mean']:.4f} "
+            f"vs IT×BD={cross['it_bd_mean']:.4f} "
+            f"(p={cross['p_value']:.2e}, pooled d={cross['cohen_d']:.3f})"
+        )
+        if cross["it_match_mean"] <= cross["it_bd_mean"]:
+            print("  [WARN] Inversion detected: match mean <= mismatch mean")
 
     # Skill extraction
     if "skill" in all_results:
@@ -517,7 +541,7 @@ if __name__ == "__main__":
     # Run evaluations
     results["category"] = eval_category_encoder(samples)
     results["skill"] = eval_skill_extraction(samples)
-    eval_cross_encoder(samples)
+    results["cross"] = eval_cross_encoder(samples)
     eval_pipeline(samples)
 
     # Synthesis

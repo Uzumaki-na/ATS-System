@@ -60,16 +60,20 @@ def post_rank(candidates, jd, cat, top_k=None):
 
 
 def rank_single(text, jd, cat):
-    qs = urllib.parse.urlencode({'candidate_text': text, 'job_description': jd, 'job_category': cat})
-    req = urllib.request.Request(BASE + '/rank/single?' + qs, data=b'', method='POST')
+    body = {'candidate_text': text, 'job_description': jd, 'job_category': cat}
+    req = urllib.request.Request(
+        BASE + '/rank/single',
+        data=json.dumps(body).encode(),
+        headers={'Content-Type': 'application/json'},
+        method='POST',
+    )
     return json.loads(urllib.request.urlopen(req, timeout=300).read())
 
 
 def smoke_extract(text):
-    """POST /extract (?resume_text=...) -> {skills, education, ...}. Returns (ok, info)."""
+    """POST /extract (JSON body) -> {skills, education, ...}. Returns (ok, info)."""
     import requests
-    qs = urllib.parse.urlencode({'resume_text': text})
-    r = requests.post(BASE + '/extract', params={'resume_text': text}, timeout=300)
+    r = requests.post(BASE + '/extract', json={'resume_text': text}, timeout=300)
     d = r.json()
     ok = r.status_code == 200 and isinstance(d, dict) and len(d) > 0
     return ok, d

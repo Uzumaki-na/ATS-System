@@ -107,10 +107,10 @@ class TriadRankPipeline:
         self.tier3_skill_weight = float(tier3_cfg.get('skill_weight', 0.6))
         self.tier3_enable_custom_rules = bool(tier3_cfg.get('enable_custom_rules', True))
 
-        # Final-score blending. Cross-encoder alone collapses to ~0.46 for every
-        # pair (training data has no negatives), so raw_score * penalty_factor
-        # yields no real ranking signal. The weighted mode blends content overlap
-        # (which actually depends on resume vs JD text) with the category gate.
+        # Final-score blending. The weighted mode blends Tier 3 content overlap
+        # (skill + keyword Jaccard), Tier 2 category penalty factor, and Tier 1
+        # cross-encoder regression score. Set scoring.mode="legacy" in config
+        # to use raw_score * penalty_factor for A/B comparison.
         scoring_cfg = (config.get('inference', {}) or {}).get('scoring', {}) or {}
         self.scoring_mode = scoring_cfg.get('mode', 'weighted')
         _w = scoring_cfg.get('weights', {}) or {}
@@ -136,7 +136,7 @@ class TriadRankPipeline:
         # Initialize models
         self._init_models(model1_path, model2_path, model3_spacy_model)
 
-        logger.info(f"Pipeline initialized on device: {device}")
+        logger.info(f"Pipeline initialized on device: {self.device}")
 
     def _get_category_penalty(self, pred_category: str, target_category: str) -> float:
         """Get penalty factor based on category similarity.
@@ -324,9 +324,8 @@ class TriadRankPipeline:
         if target_category_id is None:
             raise ValueError(f"Unknown job category: {job_category}")
         
-        # Override top_k if provided
-        if top_k is not None:
-            self.top_k = min(top_k, len(candidates))
+        # Compute effective top_k locally without mutating self.top_k across requests.
+        effective_top_k = min(top_k, len(candidates)) if top_k is not None else min(self.top_k, len(candidates))
         
         logger.info(f"Processing {len(candidates)} candidates...")
         
@@ -342,7 +341,7 @@ class TriadRankPipeline:
         )
         
         # Select top-K candidates
-        tier3_candidates = candidates_with_overlap[:self.top_k]
+        tier3_candidates = candidates_with_overlap[:effective_top_k]
         tier3_time = time.time() - tier3_start
         
         logger.info(f"Tier 3: Selected {len(tier3_candidates)} candidates in {tier3_time:.2f}s")
@@ -584,11 +583,9 @@ class TriadRankPipeline:
                         probs = predictions['probabilities'][local_idx].cpu().numpy()
 
                         penalty_factor = candidate['category']['penalty_factor']
-                        # Weighted blend uses the content-overlap signal from Tier 3
-                        # (skill + keyword Jaccard), which actually varies with the
-                        # resume-vs-JD text — unlike raw_score, which the cross-encoder
-                        # collapses to ~0.46 for everything. Set scoring.mode="legacy"
-                        # in config to restore raw_score * penalty_factor.
+                        # Weighted blend combines Tier 3 content overlap, Tier 2
+                        # category penalty, and Tier 1 cross-encoder score.
+                        # Set scoring.mode="legacy" for raw_score * penalty_factor.
                         if self.scoring_mode == 'legacy':
                             final_score = raw_score * penalty_factor
                         else:

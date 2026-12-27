@@ -5,7 +5,9 @@
 torch>=2.0.0
 
 # Transformers and NLP
-transformers>=4.30.0
+# Floor matches gliner's transformers>=4.51.3 requirement; upper bound avoids
+# unvalidated major-version breaks. Keep synchronized with Dockerfile comment.
+transformers>=4.51.3,<6.0.0
 spacy>=3.7.2,<3.8.0
 pyahocorasick>=2.3.1  # Aho-Corasick skill matcher (Tier-3 extractor, models/skill_trie.py)
 
@@ -33,10 +35,9 @@ pydantic>=2.0.0
 # GLiNER zero-shot NER (opt-in via config.yaml -> inference.tier3.use_gliner),
 # used for experience job-title span extraction (catches whole titles like
 # 'Systems Administrator' the regex keyword-list misses). NOTE: the `gliner`
-# package itself pins transformers<5.7.0, which would downgrade the 5.14.1
-# proven above and break Tier-1/2; it is therefore installed --no-deps in the
-# Dockerfile AFTER this line. These are gliner's leaf runtime deps that have NO
-# transformers pin and install cleanly here.
+# package itself pins transformers<5.7.0, so it is installed --no-deps in the
+# Dockerfile AFTER this file. These are gliner's leaf runtime deps that have no
+# conflicting transformers pin.
 onnxruntime>=1.16.0
 sentencepiece>=0.1.99
 tqdm>=4.65.0

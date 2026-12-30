@@ -61,9 +61,19 @@ def get_api_key() -> str:
     return os.environ.get("TRIADRANK_API_KEY", "").strip()
 
 
+def is_strict_auth_mode() -> bool:
+    """Return True only when strict fail-closed auth is explicitly enabled via TRIADRANK_REQUIRE_AUTH."""
+    return os.environ.get("TRIADRANK_REQUIRE_AUTH", "").strip().lower() in {"1", "true", "yes"}
+
+
 def is_auth_required() -> bool:
-    """Auth is required whenever a key is configured OR production mode is active."""
-    return bool(get_api_key()) or is_production()
+    """Auth is required only when an API key is configured OR strict auth mode is explicitly enabled.
+
+    Public portfolio deployments (TRIADRANK_ENV=production with no TRIADRANK_API_KEY)
+    allow unauthenticated inference while retaining rate limits, upload caps,
+    concurrency admission, CORS restrictions, and security headers.
+    """
+    return bool(get_api_key()) or is_strict_auth_mode()
 
 
 def verify_bearer_token(authorization_header: Optional[str], expected_key: str) -> bool:
@@ -216,7 +226,7 @@ class AuthMiddleware:
 
         expected_key = get_api_key()
         if not expected_key:
-            if is_production():
+            if is_strict_auth_mode():
                 response = JSONResponse(
                     status_code=503,
                     content={"detail": "Server authentication is not configured."},

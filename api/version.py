@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 from typing import Optional
 
-DEFAULT_APP_VERSION = "2.0.0"
+DEFAULT_APP_VERSION = "2.1.0"
 _VERSION_FILE = Path(__file__).resolve().parent.parent / "VERSION"
 _VERSION_PATTERN = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._+-]{0,31}$")
 

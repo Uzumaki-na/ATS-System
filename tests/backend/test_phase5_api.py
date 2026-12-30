@@ -152,8 +152,8 @@ def _post_pdf(tc: TestClient, files, **form):
 
 class TestVersionAndCapabilities:
     def test_version_reads_root_file_and_falls_back(self, tmp_path: Path):
-        assert (ROOT / "VERSION").read_text(encoding="utf-8").strip() == "2.0.0"
-        assert get_app_version() == "2.0.0"
+        assert (ROOT / "VERSION").read_text(encoding="utf-8").strip() == "2.1.0"
+        assert get_app_version() == "2.1.0"
 
         missing = tmp_path / "MISSING_VERSION"
         assert get_app_version(missing) == DEFAULT_APP_VERSION
@@ -169,7 +169,7 @@ class TestVersionAndCapabilities:
     def test_root_and_capabilities_contract_defaults(self, client: TestClient):
         root_resp = client.get("/")
         assert root_resp.status_code == 200
-        assert root_resp.json()["version"] == "2.0.0"
+        assert root_resp.json()["version"] == "2.1.0"
 
         cap_resp = client.get("/capabilities")
         assert cap_resp.status_code == 200
@@ -177,12 +177,13 @@ class TestVersionAndCapabilities:
         assert cap_resp.headers["pragma"] == "no-cache"
         assert cap_resp.headers["x-content-type-options"] == "nosniff"
         assert cap_resp.json() == {
-            "version": "2.0.0",
+            "version": "2.1.0",
             "max_pdf_files": 20,
             "max_pdf_bytes": 10_485_760,
             "max_batch_bytes": 26_214_400,
             "max_job_description_chars": 30_000,
             "auth_required": False,
+            "ranking_version": "v2",
         }
 
     def test_dead_t_inf_removed_from_api_package(self):
@@ -265,8 +266,15 @@ class TestAuthentication:
     ):
         monkeypatch.setenv("TRIADRANK_ENV", "production")
         monkeypatch.delenv("TRIADRANK_API_KEY", raising=False)
+        monkeypatch.delenv("TRIADRANK_REQUIRE_AUTH", raising=False)
 
         assert client.get("/health").status_code == 200
+        cap_public = client.get("/capabilities")
+        assert cap_public.status_code == 200
+        assert cap_public.json()["auth_required"] is False
+        assert cap_public.json()["ranking_version"] == "v2"
+
+        monkeypatch.setenv("TRIADRANK_REQUIRE_AUTH", "1")
         cap = client.get("/capabilities")
         assert cap.status_code == 200
         assert cap.json()["auth_required"] is True

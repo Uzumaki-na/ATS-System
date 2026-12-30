@@ -378,6 +378,11 @@ class CandidateOutput(BaseModel):
     matched_job_skills: List[str] = Field(default_factory=list)
     unmatched_job_skills: List[str] = Field(default_factory=list)
     evidence: Optional[Dict[str, Any]] = None
+    evidence_tier: Optional[str] = None
+    evidence_factor: Optional[float] = None
+    keyword_dump_detected: Optional[bool] = None
+    negated_skills_filtered: List[str] = Field(default_factory=list)
+    augmented_skills: List[str] = Field(default_factory=list)
 
 
 class RankResponse(BaseModel):
@@ -390,6 +395,7 @@ class RankResponse(BaseModel):
     results: List[CandidateOutput]
     retrieval_k: Optional[int] = None
     scoring_mode: Optional[Mode] = None
+    ranking_version: Optional[str] = None
     scored_candidates: int
     documents: List[DocumentStatus] = Field(default_factory=list)
     jd_evidence: Optional[Dict[str, Any]] = None
@@ -417,9 +423,15 @@ class SingleRankResponse(BaseModel):
     matched_job_skills: List[str] = Field(default_factory=list)
     unmatched_job_skills: List[str] = Field(default_factory=list)
     evidence: Optional[Dict[str, Any]] = None
+    evidence_tier: Optional[str] = None
+    evidence_factor: Optional[float] = None
+    keyword_dump_detected: Optional[bool] = None
+    negated_skills_filtered: List[str] = Field(default_factory=list)
+    augmented_skills: List[str] = Field(default_factory=list)
     jd_evidence: Optional[Dict[str, Any]] = None
     processing_time_seconds: float
     scoring_mode: Optional[Mode] = None
+    ranking_version: Optional[str] = None
 
 
 class CapabilitiesResponse(BaseModel):
@@ -430,6 +442,7 @@ class CapabilitiesResponse(BaseModel):
     max_batch_bytes: int
     max_job_description_chars: int
     auth_required: bool
+    ranking_version: str = "v2"
 
 
 class HealthResponse(BaseModel):
@@ -464,6 +477,11 @@ async def root():
 @app.get("/capabilities", response_model=CapabilitiesResponse, summary="API Capabilities")
 async def capabilities():
     """Public effective upload, text, and authentication capability contract."""
+    active_rv = (
+        getattr(pipeline, "ranking_version", None)
+        or os.environ.get("TRIADRANK_RANKING_VERSION")
+        or config.get("inference", {}).get("scoring", {}).get("ranking_version", "v2")
+    )
     return CapabilitiesResponse(
         version=get_app_version(),
         max_pdf_files=MAX_PDF_FILES,
@@ -471,6 +489,7 @@ async def capabilities():
         max_batch_bytes=MAX_BATCH_BYTES,
         max_job_description_chars=MAX_JOB_DESCRIPTION_CHARS,
         auth_required=is_auth_required(),
+        ranking_version=str(active_rv).strip().lower(),
     )
 
 
@@ -550,6 +569,7 @@ def _candidate_output(
     evidence: Optional[Dict[str, Any]] = None,
 ) -> CandidateOutput:
     features = getattr(result, "features", None)
+    meta = result.metadata or {}
     return CandidateOutput(
         rank=rank,
         candidate_id=doc.candidate_id if doc else result.candidate_id,
@@ -567,7 +587,7 @@ def _candidate_output(
             match=result.category_match,
             confidence=round(result.category_confidence, 4),
         ),
-        penalty_factor=round(float((result.metadata or {}).get("penalty_factor", 1.0)), 4),
+        penalty_factor=round(float(meta.get("penalty_factor", 1.0)), 4),
         skill_overlap=round(result.skill_overlap, 4),
         keyword_overlap=round(result.keyword_overlap, 4),
         skills=result.ner_skills or [],
@@ -579,6 +599,11 @@ def _candidate_output(
         matched_job_skills=features.matched_skills if features else [],
         unmatched_job_skills=features.unmatched_skills if features else [],
         evidence=evidence,
+        evidence_tier=meta.get("evidence_tier"),
+        evidence_factor=round(float(meta["evidence_factor"]), 4) if meta.get("evidence_factor") is not None else None,
+        keyword_dump_detected=bool(meta["explicit_keyword_dump_detected"]) if "explicit_keyword_dump_detected" in meta else None,
+        negated_skills_filtered=list(meta.get("negated_skills_filtered") or []),
+        augmented_skills=list(meta.get("augmented_resume_matches") or []),
     )
 
 
@@ -683,6 +708,7 @@ def _rank_batch(
             results=outputs,
             retrieval_k=depth,
             scoring_mode=scoring_mode,
+            ranking_version=getattr(engine, "ranking_version", None),
             documents=documents or [],
             jd_evidence=jd_evidence,
         )
@@ -781,9 +807,15 @@ def _rank_single_sync(engine: TriadRankPipeline, request: SingleRankRequest) -> 
             matched_job_skills=output.matched_job_skills,
             unmatched_job_skills=output.unmatched_job_skills,
             evidence=output.evidence,
+            evidence_tier=output.evidence_tier,
+            evidence_factor=output.evidence_factor,
+            keyword_dump_detected=output.keyword_dump_detected,
+            negated_skills_filtered=output.negated_skills_filtered,
+            augmented_skills=output.augmented_skills,
             jd_evidence=jd_evidence,
             processing_time_seconds=round(time.perf_counter() - started, 4),
             scoring_mode=scoring_mode,
+            ranking_version=getattr(engine, "ranking_version", None),
         )
     except Exception as exc:
         raise _processing_error("ranking", exc) from exc

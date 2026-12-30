@@ -90,6 +90,7 @@ class TriadRankPipeline:
         category_penalty: float = 0.5,
         verbose: bool = True,
         retrieval_k: Optional[int] = None,
+        ranking_version: Optional[str] = None,
     ):
         """
         Initialize the pipeline with all three models.
@@ -130,6 +131,20 @@ class TriadRankPipeline:
         self.scoring_mode = inference.get("scoring", {}).get("mode", "weighted")
         if self.scoring_mode not in ("weighted", "coverage", "legacy"):
             raise ValueError(f"Unknown scoring mode: {self.scoring_mode}")
+
+        raw_rv = (
+            ranking_version
+            if ranking_version is not None
+            else os.environ.get("TRIADRANK_RANKING_VERSION")
+            or inference.get("scoring", {}).get("ranking_version", "v2")
+        )
+        self.ranking_version = str(raw_rv).strip().lower()
+        if self.ranking_version not in ("v1", "v2"):
+            raise ValueError(f"Unknown ranking_version: {self.ranking_version!r} (expected 'v1' or 'v2')")
+        self._v2_cfg = None
+        if self.ranking_version == "v2":
+            from scripts.phase5_quality.mitigation_v2 import candidate_v2_config
+            self._v2_cfg = candidate_v2_config()
         
         # Get category mappings from config (fallback; may be overridden by checkpoint)
         self.id_to_name = config['categories']['id_to_name']
@@ -421,24 +436,67 @@ class TriadRankPipeline:
         results = []
 
         job_skills = self.extractor.extract_skills_list(job_description) if self.tier3_use_skill_overlap else []
-        job = JobFeatures(job_description, job_skills)
+        ranking_version = getattr(self, "ranking_version", "v1")
+        use_v2 = ranking_version == "v2" and self.tier3_use_skill_overlap
+        if use_v2:
+            from scripts.phase5_quality.mitigation_v2 import (
+                candidate_v2_config,
+                compute_candidate_features_v2,
+                preprocess_resume_text_v2,
+            )
+            v2_cfg = getattr(self, "_v2_cfg", None) or candidate_v2_config()
+            job = None
+        else:
+            v2_cfg = None
+            job = JobFeatures(job_description, job_skills)
+
         for candidate in candidates:
             resume_text = candidate.get("text", "")
             candidate_id = candidate.get("id", "unknown")
-            extraction = self.extractor.extract(resume_text) if self.tier3_use_skill_overlap else {}
-            resume_skills = merge_extracted_skills(extraction)
-            features = job.compare(resume_text, resume_skills)
+            v2_audit = None
+            if use_v2:
+                proc_text, prep_meta = preprocess_resume_text_v2(resume_text, v2_cfg)
+                extraction = self.extractor.extract(proc_text)
+                resume_skills = merge_extracted_skills(extraction)
+                features, audit = compute_candidate_features_v2(
+                    resume_text=proc_text,
+                    resume_skills=resume_skills,
+                    job_description=job_description,
+                    job_skills=job_skills,
+                    extractor=self.extractor,
+                    cfg=v2_cfg,
+                    preprocess_meta=prep_meta,
+                )
+                v2_audit = {
+                    "evidence_tier": audit.evidence_tier,
+                    "evidence_factor": audit.evidence_factor,
+                    "negated_skills_filtered": list(audit.negated_skills_filtered),
+                    "augmented_resume_matches": list(audit.augmented_resume_matches),
+                    "explicit_keyword_dump_detected": audit.explicit_keyword_dump_detected,
+                    "demonstrated_jd_skills": list(audit.demonstrated_jd_skills),
+                    "structured_preserved_jd_skills": list(audit.structured_preserved_jd_skills),
+                    "uncorroborated_jd_skills": list(audit.uncorroborated_jd_skills),
+                }
+                model_text = proc_text
+            else:
+                extraction = self.extractor.extract(resume_text) if self.tier3_use_skill_overlap else {}
+                resume_skills = merge_extracted_skills(extraction)
+                features = job.compare(resume_text, resume_skills)
+                model_text = resume_text
 
-            results.append({
+            row = {
                 'id': candidate_id,
-                'text': resume_text,
+                'text': model_text,
                 'skills': resume_skills,
                 'extraction': extraction,
                 'features': features,
                 'keyword_overlap': features.keyword_overlap,
                 'skill_overlap': features.skill_overlap,
                 'combined_score': self.policy.retrieval_score(features, self.scoring_mode)
-            })
+            }
+            if v2_audit is not None:
+                row['v2_audit'] = v2_audit
+            results.append(row)
         
         # Sort by combined score (descending)
         results.sort(key=lambda x: x['combined_score'], reverse=True)
@@ -625,6 +683,13 @@ class TriadRankPipeline:
             category = candidate['category']
             extraction = candidate.get('extraction', {})
 
+            meta = {
+                'penalty_factor': category['penalty_factor'],
+                'experience_years': extraction.get('experience_years', 0),
+                'ranking_version': getattr(self, "ranking_version", "v1"),
+            }
+            if 'v2_audit' in candidate:
+                meta.update(candidate['v2_audit'])
             result = CandidateResult(
                 candidate_id=candidate['id'],
                 final_score=scoring['final_score'],
@@ -642,10 +707,7 @@ class TriadRankPipeline:
                 experience_years=extraction.get('experience_years', 0) or 0,
                 education=extraction.get('education', []) or [],
                 processing_time=0,
-                metadata={
-                    'penalty_factor': category['penalty_factor'],
-                    'experience_years': extraction.get('experience_years', 0),
-                }
+                metadata=meta,
             )
             
             results.append(result)

@@ -286,8 +286,8 @@ def _make_release_fixture(root: Path, *, evidence_eol: str = "\n", human: bool =
 def test_version_2_0_0_and_gitattributes_rules():
     ver_bytes = (PROJECT_ROOT / "VERSION").read_bytes()
     assert b"\r\n" not in ver_bytes
-    assert ver_bytes.decode("utf-8").strip() == "2.0.0"
-    assert get_app_version() == "2.0.0"
+    assert ver_bytes.decode("utf-8").strip() == "2.1.0"
+    assert get_app_version() == "2.1.0"
 
     ga = (PROJECT_ROOT / ".gitattributes").read_text(encoding="utf-8")
     for required in ("*.json text eol=lf", "*.py text eol=lf", "Dockerfile text eol=lf", "*.yml text eol=lf", "*.pt binary", "*.pdf binary"):
@@ -504,13 +504,19 @@ def test_auth_contract_production_vs_dev(monkeypatch):
         monkeypatch.delenv("TRIADRANK_API_KEY", raising=False)
         caps_dev = client.get("/capabilities")
         assert caps_dev.status_code == 200
-        assert caps_dev.json()["version"] == "2.0.0"
+        assert caps_dev.json()["version"] == "2.1.0"
         assert caps_dev.json()["auth_required"] is False
         assert client.post("/extract", json={"resume_text": "Python dev"}).status_code == 503
 
-        # Production without key: fail closed 503 auth_not_configured
+        # Production public portfolio mode (no key, no strict flag): auth_required is False
         monkeypatch.setenv("TRIADRANK_ENV", "production")
         monkeypatch.delenv("TRIADRANK_API_KEY", raising=False)
+        monkeypatch.delenv("TRIADRANK_REQUIRE_AUTH", raising=False)
+        caps_public = client.get("/capabilities")
+        assert caps_public.status_code == 200 and caps_public.json()["auth_required"] is False
+
+        # Production with strict auth flag and no key: fail closed 503 auth_not_configured
+        monkeypatch.setenv("TRIADRANK_REQUIRE_AUTH", "1")
         caps_prod = client.get("/capabilities")
         assert caps_prod.status_code == 200 and caps_prod.json()["auth_required"] is True
         r_unconf = client.post("/extract", json={"resume_text": "Python dev"})
@@ -633,7 +639,7 @@ def test_verify_assets_and_offline_smoke(tmp_path: Path):
     # Zero-dependency stdlib ASGI smoke script passes offline
     smoke_res = smoke_check.run_smoke_checks(check_no_private_assets=False)
     assert smoke_res["ok"] is True
-    assert smoke_res["version"] == "2.0.0"
+    assert smoke_res["version"] == "2.1.0"
     assert smoke_res["gliner_offline_fallback"] == "fallback_regex"
 
 
@@ -879,7 +885,7 @@ def test_release_dispatch_validation(tmp_path: Path):
         ("workflow_dispatch", "refs/heads/master", "2.0.0; id", "YES", "true"),
         ("workflow_dispatch", "refs/heads/master", "2.0.0\n", "YES", "true"),
         ("workflow_dispatch", "refs/heads/master", "2.0.0", "yes", "true"),
-        ("workflow_dispatch", "refs/heads/master", "2.0.0", "YES", "false"),
+        ("workflow_dispatch", "refs/heads/master", "2.0.0", "YES", "maybe"),
     ]
     for ev, ref, ver, conf, req_app in bad_cases:
         res = release_assets.validate_dispatch(

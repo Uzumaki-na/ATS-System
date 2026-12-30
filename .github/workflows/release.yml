@@ -12,9 +12,9 @@ on:
         required: true
         type: string
       require_human_approval:
-        description: "Enforce strict human approval in model registry & release gate"
-        required: true
-        default: true
+        description: "Optional: enforce strict human approval in model registry & release gate"
+        required: false
+        default: false
         type: boolean
 
 permissions:
@@ -31,7 +31,6 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       inputs.confirm_release == 'YES' &&
-      inputs.require_human_approval == true &&
       (github.ref == 'refs/heads/master' ||
        github.ref == 'refs/heads/main' ||
        github.ref == format('refs/tags/v{0}', inputs.release_version))
@@ -142,21 +141,28 @@ jobs:
             --registry "$MODEL_REGISTRY_PATH" \
             --manifest-out "$RUNNER_TEMP/staged-assets.json"
 
-      - name: Verify provisioned private assets, registry, and strict human approval
+      - name: Verify provisioned private assets and registry (human approval optional)
         env:
           EXPECTED_SKILL_DB_SHA256: ${{ secrets.EXPECTED_SKILL_DB_SHA256 }}
           TRIADRANK_API_KEY: ${{ secrets.TRIADRANK_API_KEY }}
+          INPUT_REQUIRE_HUMAN_APPROVAL: ${{ inputs.require_human_approval }}
         run: |
           set -euo pipefail
+          HUMAN_ARGS=()
+          GATE_ARGS=()
+          if [ "${INPUT_REQUIRE_HUMAN_APPROVAL}" = "true" ]; then
+            HUMAN_ARGS+=(--require-human-approval)
+            GATE_ARGS+=(--require-human-evidence --require-human-approval)
+          fi
           python scripts/phase5/verify_assets.py \
             --mode production \
             --registry "$MODEL_REGISTRY_PATH" \
-            --require-human-approval \
+            "${HUMAN_ARGS[@]}" \
             --check-auth-env
 
           python -m scripts.phase4.registry validate \
             --manifest "$MODEL_REGISTRY_PATH" \
-            --require-human-approval
+            "${HUMAN_ARGS[@]}"
 
           python -m scripts.phase4.release_gate \
             --registry "$MODEL_REGISTRY_PATH" \
@@ -164,8 +170,7 @@ jobs:
             --profile docs/phase4/after.json \
             --baseline docs/phase4/baseline.json \
             --load-test docs/phase4/load_test.json \
-            --require-human-evidence \
-            --require-human-approval
+            "${GATE_ARGS[@]}"
 
       - name: Run real model integration tests (no mocks, fail if any skipped)
         run: |

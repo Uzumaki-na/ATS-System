@@ -260,6 +260,9 @@ function ResultsInner() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-heading text-[1.5rem] font-semibold">Results</h1>
+              <span className="border border-[#111] bg-[#0000FF] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-white">
+                Ranker {(run.ranking_version ?? "v2").toUpperCase()}
+              </span>
               <span className="border border-[#111] bg-[#F9F9F6] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#444]">
                 {activeRun.source === "memory" ? "In-memory run · not persisted" : "Legacy session run"}
               </span>
@@ -402,6 +405,26 @@ function ResultsInner() {
                           <button type="button" className="text-left hover:underline" aria-label={`View details for ${c.name}`}>
                             {c.name}
                           </button>
+                          {(c.keywordDumpDetected || (c.evidenceTier && c.evidenceTier !== "baseline" && c.evidenceTier !== "no_jd_skill_match")) && (
+                            <div className="mt-1 flex flex-wrap gap-1 font-mono text-[9px] font-semibold uppercase tracking-wider">
+                              {c.keywordDumpDetected && (
+                                <span className="border border-[#c9002b] bg-[#FFE5EA] px-1.5 py-0.5 text-[#8c001e]">
+                                  Keyword dump
+                                </span>
+                              )}
+                              {c.evidenceTier && (
+                                <span className="border border-[#111] bg-[#F9F9F6] px-1.5 py-0.5 text-[#333]">
+                                  {c.evidenceTier.replace(/_/g, " ")}
+                                  {c.evidenceFactor != null ? ` ×${c.evidenceFactor.toFixed(2)}` : ""}
+                                </span>
+                              )}
+                              {Boolean(c.negatedSkillsFiltered?.length) && (
+                                <span className="border border-[#a35400] bg-[#fff4df] px-1.5 py-0.5 text-[#5a3000]">
+                                  -{c.negatedSkillsFiltered!.length} negated
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3"><span className="tabular-nums text-[#0000FF]">{c.score.toFixed(4)}</span></td>
                         <td className="px-4 py-3"><Badge className={labelColors[c.label] ?? "bg-[#999] text-white"}>{c.label}</Badge></td>

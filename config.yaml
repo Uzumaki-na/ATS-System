@@ -99,8 +99,11 @@ inference:
   # "weighted" uses skill Jaccard. Experimental "coverage" uses the fraction
   # of distinct JD skills found (keyword-only content when none are detected).
   # "legacy" = raw_score * penalty_factor, for A/B comparison.
+  # ranking_version: "v2" (default: identity stripping, negation filtering,
+  # keyword-stuffing mitigation, JD-guided extraction) | "v1" (rollback).
   scoring:
     mode: "weighted"
+    ranking_version: "v2"
     weights:
       content_overlap: 0.50
       category: 0.30

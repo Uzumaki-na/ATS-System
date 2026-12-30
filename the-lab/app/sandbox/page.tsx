@@ -410,7 +410,7 @@ export default function SandboxPage() {
             </p>
           </div>
           <span className="border border-[#111] bg-white px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-[#444]">
-            API <VersionBadge /> &middot; {capabilitiesSource === "live" ? "Live limits" : "Default limits"}
+            API <VersionBadge /> &middot; Ranker {(capabilities.ranking_version ?? "v2").toUpperCase()} &middot; {capabilitiesSource === "live" ? "Live limits" : "Default limits"}
             {isDirectUpload ? " · Direct HTTPS upload" : isVercelFallback ? " · Vercel proxy cap" : ""}
           </span>
         </div>

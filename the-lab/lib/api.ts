@@ -40,15 +40,17 @@ export interface ApiCapabilities {
   max_batch_bytes: number;
   max_job_description_chars: number;
   auth_required: boolean;
+  ranking_version?: string;
 }
 
 export const DEFAULT_CAPABILITIES: ApiCapabilities = {
-  version: "2.0.0",
+  version: "2.1.0",
   max_pdf_files: 20,
   max_pdf_bytes: 10 * 1024 * 1024, // 10 MiB per file
   max_batch_bytes: 25 * 1024 * 1024, // 25 MiB aggregate (26,214,400 bytes)
   max_job_description_chars: 30_000,
   auth_required: false,
+  ranking_version: "v2",
 };
 
 export interface CapabilitiesResult {
@@ -314,6 +316,11 @@ export interface ApiCandidateOutput {
   matched_job_skills?: string[];
   unmatched_job_skills?: string[];
   evidence?: ApiCandidateEvidence | null;
+  evidence_tier?: string | null;
+  evidence_factor?: number | null;
+  keyword_dump_detected?: boolean | null;
+  negated_skills_filtered?: string[];
+  augmented_skills?: string[];
 }
 
 export interface ApiRankResponse {
@@ -324,6 +331,7 @@ export interface ApiRankResponse {
   processing_time_seconds: number;
   results: ApiCandidateOutput[];
   scoring_mode?: ScoreMode | null;
+  ranking_version?: string | null;
   retrieval_k?: number | null;
   scored_candidates?: number;
   documents?: ApiDocumentStatus[];

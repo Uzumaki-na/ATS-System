@@ -127,6 +127,8 @@ export default function SettingsDialog() {
               <dl className="grid grid-cols-2 gap-y-1.5 text-[11px]">
                 <dt className="text-[#555]">API version</dt>
                 <dd className="text-right font-semibold">v{capabilities.version}</dd>
+                <dt className="text-[#555]">Ranking engine</dt>
+                <dd className="text-right font-semibold uppercase">{capabilities.ranking_version ?? "v2"}</dd>
                 <dt className="text-[#555]">Max PDF files</dt>
                 <dd className="text-right tabular-nums">{capabilities.max_pdf_files}</dd>
                 <dt className="text-[#555]">Max size / file</dt>
@@ -149,7 +151,7 @@ export default function SettingsDialog() {
                 </dd>
                 <dt className="text-[#555]">API auth</dt>
                 <dd className="text-right font-semibold">
-                  {effectiveCapabilities.auth_required ? "Required (Bearer)" : "Optional"}
+                  {effectiveCapabilities.auth_required ? "Required (Bearer)" : "Public demo (none)"}
                 </dd>
               </dl>
               {uploadTransport.mode === "invalid" && uploadTransport.error && (
@@ -170,13 +172,13 @@ export default function SettingsDialog() {
             </div>
           </section>
 
-          {/* ── Optional In-Memory Bearer API Key ── */}
-          <section aria-labelledby="settings-auth-heading" className="space-y-2.5 border-t border-[#ddd] pt-4">
-            <div className="flex items-center justify-between gap-2">
-              <h3 id="settings-auth-heading" className="flex items-center gap-1.5 font-semibold uppercase tracking-wider text-[#111]">
+          {/* ── Optional Override for Private Backends ── */}
+          <details className="border-t border-[#ddd] pt-4" open={Boolean(apiKey || capabilities.auth_required)}>
+            <summary className="flex cursor-pointer items-center justify-between gap-2 font-semibold uppercase tracking-wider text-[#111]">
+              <span className="flex items-center gap-1.5">
                 <KeyRound className="size-3.5" />
-                API Bearer Key
-              </h3>
+                Private Backend Key (optional)
+              </span>
               <span
                 className={`px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
                   apiKey
@@ -186,56 +188,58 @@ export default function SettingsDialog() {
                       : "bg-[#EEEEEE] text-[#333]"
                 }`}
               >
-                {apiKey ? "Set in memory" : capabilities.auth_required ? "Required" : "Not set"}
+                {apiKey ? "Set in memory" : capabilities.auth_required ? "Required" : "Not needed"}
               </span>
-            </div>
+            </summary>
 
-            <label htmlFor="settings-api-key" className="block text-[11px] text-[#444]">
-              Optional Bearer token for private backend APIs. Held in memory only — cleared on refresh.
-            </label>
+            <div className="mt-2.5 space-y-2.5">
+              <label htmlFor="settings-api-key" className="block text-[11px] text-[#444]">
+                Not required for the public portfolio demo. Only enter a Bearer token if pointing to a private authenticated backend. Held in memory only.
+              </label>
 
-            <div className="flex items-stretch gap-2">
-              <input
-                id="settings-api-key"
-                type={showKey ? "text" : "password"}
-                autoComplete="off"
-                spellCheck={false}
-                value={draftKey}
-                onChange={(e) => setDraftKey(e.target.value)}
-                placeholder="Enter Bearer API key"
-                className="min-w-0 flex-1 border border-[#111] bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#0000FF]"
-              />
-              <button
-                type="button"
-                onClick={() => setShowKey((v) => !v)}
-                aria-label={showKey ? "Hide API key" : "Show API key"}
-                aria-pressed={showKey}
-                className="flex w-10 cursor-pointer items-center justify-center border border-[#111] bg-white hover:bg-[#E5E5FF]"
-              >
-                {showKey ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-              </button>
-            </div>
+              <div className="flex items-stretch gap-2">
+                <input
+                  id="settings-api-key"
+                  type={showKey ? "text" : "password"}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={draftKey}
+                  onChange={(e) => setDraftKey(e.target.value)}
+                  placeholder="Enter Bearer API key"
+                  className="min-w-0 flex-1 border border-[#111] bg-white px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-[#0000FF]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKey((v) => !v)}
+                  aria-label={showKey ? "Hide API key" : "Show API key"}
+                  aria-pressed={showKey}
+                  className="flex w-10 cursor-pointer items-center justify-center border border-[#111] bg-white hover:bg-[#E5E5FF]"
+                >
+                  {showKey ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                onClick={() => void handleSaveKey()}
-                disabled={verifying}
-                className="h-9 cursor-pointer font-mono text-[11px] uppercase tracking-wider"
-              >
-                {verifying ? "Checking..." : "Apply & Verify"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleClearKey}
-                disabled={!apiKey && !draftKey}
-                className="h-9 cursor-pointer border-[#111] font-mono text-[11px] uppercase tracking-wider"
-              >
-                Clear key
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  onClick={() => void handleSaveKey()}
+                  disabled={verifying}
+                  className="h-9 cursor-pointer font-mono text-[11px] uppercase tracking-wider"
+                >
+                  {verifying ? "Checking..." : "Apply & Verify"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleClearKey}
+                  disabled={!apiKey && !draftKey}
+                  className="h-9 cursor-pointer border-[#111] font-mono text-[11px] uppercase tracking-wider"
+                >
+                  Clear key
+                </Button>
+              </div>
             </div>
-          </section>
+          </details>
 
           {/* ── Privacy & Storage ── */}
           <section aria-labelledby="settings-privacy-heading" className="space-y-2.5 border-t border-[#ddd] pt-4">

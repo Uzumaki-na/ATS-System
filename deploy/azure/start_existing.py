@@ -28,8 +28,6 @@ def verify(path, expected):
 
 
 def main():
-    if not os.environ.get("TRIADRANK_API_KEY", "").strip():
-        raise RuntimeError("Missing API key")
     dictionary = ASSETS / "skill_db.json"
     verify(dictionary, DICTIONARY)
     shutil.copyfile(dictionary, "/app/data/skill_db.json")

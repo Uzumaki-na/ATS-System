@@ -147,6 +147,50 @@ export default function PerformanceDashboard() {
         </div>
       </header>
 
+      {/* ── V1 → V2 Ranking Upgrade (Synthetic Benchmark) ── */}
+      <section aria-labelledby="v2-benchmark-heading" className="border-2 border-[#111] bg-white shadow-[4px_4px_0px_#111]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#111] bg-[#f0f0ee] px-4 py-3 font-mono text-[11px]">
+          <h2 id="v2-benchmark-heading" className="font-semibold uppercase tracking-wider text-[#111]">
+            Ranker V2 Active · Synthetic Benchmark (V1 Baseline vs. V2 Default)
+          </h2>
+          <span className="border border-[#111] bg-[#0000FF] px-2 py-0.5 text-[10px] font-semibold uppercase text-white">
+            Default in API v2.1.0
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[540px] text-left font-mono text-[12px]">
+            <thead>
+              <tr className="border-b border-[#111] bg-[#F9F9F6] text-[10px] uppercase tracking-wider text-[#555]">
+                <th scope="col" className="px-4 py-2">Metric</th>
+                <th scope="col" className="px-4 py-2 text-right">V1 Original</th>
+                <th scope="col" className="px-4 py-2 text-right">V2 Default</th>
+                <th scope="col" className="px-4 py-2 text-right">Delta</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ["NDCG@5", "0.8909", "0.9733", "+0.0824"],
+                ["Recall@5", "76.7%", "93.3%", "+16.6%"],
+                ["Pairwise accuracy", "81.5%", "89.6%", "+8.1%"],
+                ["Irrelevant in top 5", "7 / 30", "1 / 30", "-6"],
+                ["Keyword-stuffed in top 5", "5", "0", "-5"],
+                ["Accounting NDCG@5", "0.9159", "1.0000", "+0.0841"],
+              ].map(([metric, v1, v2, delta]) => (
+                <tr key={metric} className="border-b border-[#eee]">
+                  <td className="px-4 py-2 font-semibold text-[#111]">{metric}</td>
+                  <td className="px-4 py-2 text-right tabular-nums text-[#555]">{v1}</td>
+                  <td className="px-4 py-2 text-right font-semibold tabular-nums text-[#0000FF]">{v2}</td>
+                  <td className="px-4 py-2 text-right font-semibold tabular-nums text-[#007a00]">{delta}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="border-t border-[#ddd] bg-[#FFF8E1] px-4 py-2 font-mono text-[10px] text-[#555]">
+          Source: <code>docs/phase5/quality_v2_results.json</code> (synthetic benchmark, fixed a priori constants, no benchmark tuning). V2 enables identity/contact stripping, formatting canonicalization, negation filtering, JD-guided extraction augmentation, and 3-tier keyword-stuffing mitigation. Set <code>TRIADRANK_RANKING_VERSION=v1</code> to roll back.
+        </p>
+      </section>
+
       {/* Live status announcement */}
       <div aria-live="polite" className="font-mono text-[11px] text-[#555]">
         {lastRefreshed ? `Last updated: ${lastRefreshed}` : "Loading telemetry…"}

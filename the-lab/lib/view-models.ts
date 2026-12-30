@@ -27,6 +27,11 @@ export interface Candidate {
   breakdown: ApiScoreBreakdown | null;
   labelProbabilities: LabelProbabilities;
   evidence: ApiCandidateEvidence | null;
+  evidenceTier?: string | null;
+  evidenceFactor?: number | null;
+  keywordDumpDetected?: boolean | null;
+  negatedSkillsFiltered?: string[];
+  augmentedSkills?: string[];
 }
 
 /* ─── API Response → View Model Mapper ──────────────────── */
@@ -76,6 +81,11 @@ export function apiCandidateToView(api: ApiCandidateOutput): Candidate {
     unmatchedJobSkills: api.unmatched_job_skills ?? [],
     breakdown: api.score_breakdown ?? null,
     evidence: api.evidence ?? null,
+    evidenceTier: api.evidence_tier ?? null,
+    evidenceFactor: api.evidence_factor ?? null,
+    keywordDumpDetected: api.keyword_dump_detected ?? null,
+    negatedSkillsFiltered: api.negated_skills_filtered ?? [],
+    augmentedSkills: api.augmented_skills ?? [],
     labelProbabilities: {
       goodFit: api.label_probabilities.good_fit,
       potentialFit: api.label_probabilities.potential_fit,

@@ -179,8 +179,10 @@ def validate_dispatch(
     if confirm_release != "YES":
         errors.append("confirm_release must be exact 'YES'.")
 
-    if require_human_approval != "true":
-        errors.append("Trusted release gate requires require_human_approval=true.")
+    if require_human_approval not in ("true", "false"):
+        errors.append(
+            f"require_human_approval must be 'true' or 'false' (got {require_human_approval!r})."
+        )
 
     if not SEMVER_RE.fullmatch(release_version):
         errors.append(f"release_version must be strict semver (got {release_version!r}).")

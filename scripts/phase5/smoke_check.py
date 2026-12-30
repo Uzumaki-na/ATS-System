@@ -267,8 +267,13 @@ def run_smoke_checks(*, check_no_private_assets: bool = False) -> dict:
                 assert esc != 401, "Dev mode without API key unexpectedly returned 401"
                 results["dev_mode"] = "ok"
 
-            # 3. Production mode without API key -> fail closed 503
-            with patch.dict(os.environ, {"TRIADRANK_ENV": "production", "TRIADRANK_API_KEY": ""}, clear=False):
+            # 3. Production public portfolio mode (no API key, no strict flag) stays open;
+            #    TRIADRANK_REQUIRE_AUTH=1 without API key still fails closed 503.
+            with patch.dict(os.environ, {"TRIADRANK_ENV": "production", "TRIADRANK_API_KEY": "", "TRIADRANK_REQUIRE_AUTH": ""}, clear=False):
+                sc, _, body = await _asgi_request(api_main.app, "GET", "/capabilities")
+                assert sc == 200 and json.loads(body.decode("utf-8"))["auth_required"] is False
+
+            with patch.dict(os.environ, {"TRIADRANK_ENV": "production", "TRIADRANK_API_KEY": "", "TRIADRANK_REQUIRE_AUTH": "1"}, clear=False):
                 sc, _, body = await _asgi_request(api_main.app, "GET", "/capabilities")
                 assert sc == 200 and json.loads(body.decode("utf-8"))["auth_required"] is True
 
@@ -278,7 +283,7 @@ def run_smoke_checks(*, check_no_private_assets: bool = False) -> dict:
                     "/extract",
                     json_body={"resume_text": "Python engineer with 3 years experience."},
                 )
-                assert unconf_sc == 503, f"Expected 503 without key in prod, got {unconf_sc}"
+                assert unconf_sc == 503, f"Expected 503 without key in strict auth mode, got {unconf_sc}"
                 assert unconf_hdrs.get("x-error-code") == "auth_not_configured"
                 results["prod_missing_key_fail_closed"] = "ok"
 

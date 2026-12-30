@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://triadrank.local/schemas/phase2-benchmark-v1.json",
+  "title": "TriadRank Phase 2 Within-Category Graded Relevance Benchmark",
+  "description": "Schema for synthetic fine-grained within-category ranking benchmarks. Synthetic authored records must always set is_human_judgment=false and source='synthetic_authored'. Human judgments use the separate import format.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "benchmark_id",
+    "source",
+    "is_human_judgment",
+    "provenance",
+    "grade_scale",
+    "queries"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "benchmark_id": {
+      "type": "string",
+      "minLength": 3
+    },
+    "description": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["synthetic_authored", "human_adjudicated"]
+    },
+    "is_human_judgment": {
+      "type": "boolean"
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["created_by", "human_adjudicated", "contains_private_data", "notes"],
+      "properties": {
+        "created_by": { "type": "string", "minLength": 1 },
+        "human_adjudicated": { "type": "boolean" },
+        "contains_private_data": { "type": "boolean", "const": false },
+        "annotator_count": { "type": "integer", "minimum": 0 },
+        "notes": { "type": "string" }
+      }
+    },
+    "grade_scale": {
+      "type": "object",
+      "required": ["0", "1", "2", "3"],
+      "properties": {
+        "0": { "type": "string" },
+        "1": { "type": "string" },
+        "2": { "type": "string" },
+        "3": { "type": "string" }
+      }
+    },
+    "queries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["query_id", "job_category", "subrole", "job_description", "candidates"],
+        "properties": {
+          "query_id": { "type": "string", "minLength": 1 },
+          "job_category": { "type": "string", "minLength": 1 },
+          "subrole": { "type": "string", "minLength": 1 },
+          "job_description": { "type": "string", "minLength": 30 },
+          "required_skills": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "candidates": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "candidate_id",
+                "resume_text",
+                "relevance_grade",
+                "relevance_source",
+                "is_human_judgment",
+                "difficulty_tag",
+                "true_category",
+                "role_tag"
+              ],
+              "properties": {
+                "candidate_id": { "type": "string", "minLength": 1 },
+                "resume_text": { "type": "string", "minLength": 40 },
+                "relevance_grade": { "type": "integer", "minimum": 0, "maximum": 3 },
+                "relevance_source": {
+                  "type": "string",
+                  "enum": ["synthetic_authored", "human_adjudicated"]
+                },
+                "is_human_judgment": { "type": "boolean" },
+                "difficulty_tag": {
+                  "type": "string",
+                  "enum": [
+                    "strong_fit",
+                    "partial_fit",
+                    "weak_adjacent",
+                    "hard_negative_same_category",
+                    "hard_negative_keyword_stuffed",
+                    "hard_negative_cross_category"
+                  ]
+                },
+                "true_category": { "type": "string", "minLength": 1 },
+                "role_tag": { "type": "string", "minLength": 1 },
+                "rationale": { "type": "string" }
+              },
+              "allOf": [
+                {
+                  "if": { "properties": { "relevance_source": { "const": "synthetic_authored" } } },
+                  "then": { "properties": { "is_human_judgment": { "const": false } } }
+                },
+                {
+                  "if": { "properties": { "relevance_source": { "const": "human_adjudicated" } } },
+                  "then": { "properties": { "is_human_judgment": { "const": true } } }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "source": { "const": "synthetic_authored" } } },
+      "then": {
+        "properties": {
+          "is_human_judgment": { "const": false },
+          "provenance": { "properties": { "human_adjudicated": { "const": false } } },
+          "queries": {
+            "items": {
+              "properties": {
+                "candidates": {
+                  "items": {
+                    "properties": {
+                      "relevance_source": { "const": "synthetic_authored" },
+                      "is_human_judgment": { "const": false }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "source": { "const": "human_adjudicated" } } },
+      "then": {
+        "properties": {
+          "is_human_judgment": { "const": true },
+          "provenance": {
+            "properties": {
+              "human_adjudicated": { "const": true },
+              "annotator_count": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "queries": {
+            "items": {
+              "properties": {
+                "candidates": {
+                  "items": {
+                    "properties": {
+                      "relevance_source": { "const": "human_adjudicated" },
+                      "is_human_judgment": { "const": true }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

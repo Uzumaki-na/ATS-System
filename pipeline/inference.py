@@ -8,7 +8,7 @@ import torch
 import logging
 import warnings
 from typing import Dict, List, Any, Optional, Tuple
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import time
 from pathlib import Path
 
@@ -17,6 +17,7 @@ from models.category_encoder import CategoryEncoder
 from models.extractor import ResumeExtractor, HardNegativeMiner, merge_extracted_skills
 from data.loaders import load_inference_batch, clean_resume_text, validate_category
 from config import config
+from pipeline.scoring import Breakdown, Features, JobFeatures, ScoringPolicy, category_factor
 
 
 # Configure logging
@@ -54,6 +55,18 @@ class CandidateResult:
     education: List = None             # extracted education entries
     processing_time: float = 0
     metadata: Dict = None
+    features: Optional[Features] = None
+    score_breakdown: Optional[Breakdown] = None
+
+    def explanation_fields(self) -> dict:
+        """Keep local and offline JSON exports aligned with the ranking response."""
+        return {
+            "penalty_factor": (self.metadata or {}).get("penalty_factor"),
+            "score_breakdown": asdict(self.score_breakdown) if self.score_breakdown else None,
+            "skill_coverage": self.features.skill_coverage if self.features else None,
+            "matched_job_skills": self.features.matched_skills if self.features else [],
+            "unmatched_job_skills": self.features.unmatched_skills if self.features else [],
+        }
 
 
 class TriadRankPipeline:
@@ -75,7 +88,8 @@ class TriadRankPipeline:
         device: str = "cuda",
         top_k: int = 50,
         category_penalty: float = 0.5,
-        verbose: bool = True
+        verbose: bool = True,
+        retrieval_k: Optional[int] = None,
     ):
         """
         Initialize the pipeline with all three models.
@@ -85,7 +99,8 @@ class TriadRankPipeline:
             model2_path: Path to Category Encoder weights
             model3_spacy_model: spaCy model for extraction
             device: Device to run models on ('cuda' or 'cpu')
-            top_k: Number of candidates to pass from Tier 3 to Tier 2
+            top_k: Default maximum number of final results
+            retrieval_k: Override the configured fixed Tier 3 shortlist size
             category_penalty: Penalty factor for category mismatch
             verbose: Whether to log progress
         """
@@ -96,27 +111,25 @@ class TriadRankPipeline:
             self.device = "cpu"
         else:
             self.device = device
+        if top_k < 0:
+            raise ValueError("top_k must be nonnegative")
         self.top_k = top_k
+        inference = config.get("inference", {})
+        self.retrieval_k = inference.get("retrieval_k") if retrieval_k is None else retrieval_k
+        if self.retrieval_k is not None and self.retrieval_k < 1:
+            raise ValueError("retrieval_k must be positive or null")
         self.category_penalty = category_penalty
         self.category_similarity = config.get('penalties', {}).get('category_similarity', {})
         self.verbose = verbose
 
         tier3_cfg = (config.get('inference', {}) or {}).get('tier3', {}) or {}
         self.tier3_use_skill_overlap = bool(tier3_cfg.get('use_skill_overlap', True))
-        self.tier3_keyword_weight = float(tier3_cfg.get('keyword_weight', 0.4))
-        self.tier3_skill_weight = float(tier3_cfg.get('skill_weight', 0.6))
         self.tier3_enable_custom_rules = bool(tier3_cfg.get('enable_custom_rules', True))
 
-        # Final-score blending. The weighted mode blends Tier 3 content overlap
-        # (skill + keyword Jaccard), Tier 2 category penalty factor, and Tier 1
-        # cross-encoder regression score. Set scoring.mode="legacy" in config
-        # to use raw_score * penalty_factor for A/B comparison.
-        scoring_cfg = (config.get('inference', {}) or {}).get('scoring', {}) or {}
-        self.scoring_mode = scoring_cfg.get('mode', 'weighted')
-        _w = scoring_cfg.get('weights', {}) or {}
-        self.w_content = float(_w.get('content_overlap', 0.50))
-        self.w_category = float(_w.get('category', 0.30))
-        self.w_cross = float(_w.get('cross_encoder', 0.20))
+        self.policy = ScoringPolicy.from_config(inference)
+        self.scoring_mode = inference.get("scoring", {}).get("mode", "weighted")
+        if self.scoring_mode not in ("weighted", "coverage", "legacy"):
+            raise ValueError(f"Unknown scoring mode: {self.scoring_mode}")
         
         # Get category mappings from config (fallback; may be overridden by checkpoint)
         self.id_to_name = config['categories']['id_to_name']
@@ -148,15 +161,7 @@ class TriadRankPipeline:
         Returns:
             Penalty factor (1.0 = no penalty, lower = harsher penalty)
         """
-        if pred_category == target_category:
-            return 1.0
-        # Check similarity matrix (defined once per pair in config)
-        pair = f"{pred_category},{target_category}"
-        rev = f"{target_category},{pred_category}"
-        similarity = self.category_similarity.get(pair) or self.category_similarity.get(rev)
-        if similarity is not None:
-            return similarity
-        return self.category_penalty
+        return category_factor(pred_category, target_category, self.category_similarity, self.category_penalty)
     
     def _load_checkpoint(
         self,
@@ -295,13 +300,16 @@ class TriadRankPipeline:
                 "(ALLOW_RANDOM_FALLBACK=1). /health will report degraded."
             )
     
+    _supports_stage_callback = True
+
     def rank_candidates(
         self,
         job_description: str,
         job_category: str,
         candidates: List[Dict[str, Any]],
         top_k: int = None,
-        return_details: bool = False
+        return_details: bool = False,
+        stage_callback=None,
     ) -> List[CandidateResult]:
         """
         Rank candidates against a job description.
@@ -310,7 +318,7 @@ class TriadRankPipeline:
             job_description: The job description text
             job_category: The category name (e.g., "Software Engineering")
             candidates: List of candidate dictionaries with 'id' and 'text'
-            top_k: Override for number of candidates to keep
+            top_k: Final result limit. Never changes the candidates that reach scoring.
             return_details: Whether to include detailed metadata
             
         Returns:
@@ -324,8 +332,11 @@ class TriadRankPipeline:
         if target_category_id is None:
             raise ValueError(f"Unknown job category: {job_category}")
         
-        # Compute effective top_k locally without mutating self.top_k across requests.
-        effective_top_k = min(top_k, len(candidates)) if top_k is not None else min(self.top_k, len(candidates))
+        limit = self.top_k if top_k is None else top_k
+        if limit < 0:
+            raise ValueError("top_k must be nonnegative")
+        if not candidates or limit == 0:
+            return []
         
         logger.info(f"Processing {len(candidates)} candidates...")
         
@@ -340,9 +351,11 @@ class TriadRankPipeline:
             candidates, job_description
         )
         
-        # Select top-K candidates
-        tier3_candidates = candidates_with_overlap[:effective_top_k]
+        # Keep retrieval independent of how many results the caller requests.
+        tier3_candidates = candidates_with_overlap[:self.retrieval_k]
         tier3_time = time.time() - tier3_start
+        if stage_callback is not None:
+            stage_callback("tier3_extract", tier3_time * 1000.0)
         
         logger.info(f"Tier 3: Selected {len(tier3_candidates)} candidates in {tier3_time:.2f}s")
         
@@ -356,6 +369,8 @@ class TriadRankPipeline:
             tier3_candidates, target_category_id
         )
         tier2_time = time.time() - tier2_start
+        if stage_callback is not None:
+            stage_callback("tier2_category", tier2_time * 1000.0)
         
         logger.info(f"Tier 2: Category validation complete in {tier2_time:.2f}s")
         
@@ -369,15 +384,17 @@ class TriadRankPipeline:
             tier2_results, job_description
         )
         tier1_time = time.time() - tier1_start
+        if stage_callback is not None:
+            stage_callback("tier1_cross_encoder", tier1_time * 1000.0)
         
         logger.info(f"Tier 1: Scoring complete in {tier1_time:.2f}s")
         
         # ============================================
         # Combine and Rank
         # ============================================
-        final_results = self._combine_and_rank(tier1_results)
+        final_results = self._combine_and_rank(tier1_results)[:limit]
         
-        # Add processing time
+        # Legacy per-result field contains batch time. New clients use the response duration.
         total_time = time.time() - start_time
         for result in final_results:
             result.processing_time = total_time
@@ -403,49 +420,24 @@ class TriadRankPipeline:
         """
         results = []
 
-        if self.tier3_use_skill_overlap:
-            job_skills = self.extractor.extract_skills_list(job_description)
-            keyword_weight = self.tier3_keyword_weight
-            skill_weight = self.tier3_skill_weight
-            if keyword_weight == 0 and skill_weight == 0:
-                keyword_weight = 0.4
-                skill_weight = 0.6
-        else:
-            job_skills = []
-            keyword_weight = 1.0
-            skill_weight = 0.0
-        
+        job_skills = self.extractor.extract_skills_list(job_description) if self.tier3_use_skill_overlap else []
+        job = JobFeatures(job_description, job_skills)
         for candidate in candidates:
-            resume_text = candidate.get('text', '')
-            candidate_id = candidate.get('id', 'unknown')
-
-            # Keyword overlap (cheap, always needed)
-            keyword_overlap = self.miner.compute_keyword_overlap(
-                resume_text, job_description
-            )['jaccard']
-
-            # I3: skip the expensive spaCy extract() when skill overlap is disabled
-            if self.tier3_use_skill_overlap:
-                extraction = self.extractor.extract(resume_text)
-                resume_skills = merge_extracted_skills(extraction)
-                skill_overlap = self.extractor.get_skill_overlap(
-                    resume_skills, job_skills
-                )
-            else:
-                extraction = {}
-                resume_skills = []
-                skill_overlap = 0.0
-
-            combined_score = keyword_weight * keyword_overlap + skill_weight * skill_overlap
+            resume_text = candidate.get("text", "")
+            candidate_id = candidate.get("id", "unknown")
+            extraction = self.extractor.extract(resume_text) if self.tier3_use_skill_overlap else {}
+            resume_skills = merge_extracted_skills(extraction)
+            features = job.compare(resume_text, resume_skills)
 
             results.append({
                 'id': candidate_id,
                 'text': resume_text,
                 'skills': resume_skills,
                 'extraction': extraction,
-                'keyword_overlap': keyword_overlap,
-                'skill_overlap': skill_overlap,
-                'combined_score': combined_score
+                'features': features,
+                'keyword_overlap': features.keyword_overlap,
+                'skill_overlap': features.skill_overlap,
+                'combined_score': self.policy.retrieval_score(features, self.scoring_mode)
             })
         
         # Sort by combined score (descending)
@@ -471,8 +463,13 @@ class TriadRankPipeline:
         if not candidates:
             return []
 
-        results = []
+        batch_size = max(1, int(config["inference"].get("batch_size", 32)))
+        for start in range(0, len(candidates), batch_size):
+            self._classify_batch(candidates[start:start + batch_size], target_category_id)
+        return candidates
 
+    def _classify_batch(self, candidates: List[Dict], target_category_id: int) -> None:
+        """Attach category predictions in place without tokenizing an unlimited pool at once."""
         tokenizer = self._cat_tokenizer   # I1: cached once in __init__
         max_seq_length = config['models']['category_encoder'].get('max_seq_length', 256)
 
@@ -517,10 +514,6 @@ class TriadRankPipeline:
                 }
             }
 
-            results.append(candidate)
-
-        return results
-    
     def _tier1_scoring(
         self,
         candidates: List[Dict],
@@ -577,22 +570,13 @@ class TriadRankPipeline:
                         probs = predictions['probabilities'][local_idx].cpu().numpy()
 
                         penalty_factor = candidate['category']['penalty_factor']
-                        # Weighted blend combines Tier 3 content overlap, Tier 2
-                        # category penalty, and Tier 1 cross-encoder score.
-                        # Set scoring.mode="legacy" for raw_score * penalty_factor.
-                        if self.scoring_mode == 'legacy':
-                            final_score = raw_score * penalty_factor
-                        else:
-                            content = candidate.get('combined_score', 0.0)
-                            final_score = (
-                                self.w_content * content
-                                + self.w_category * penalty_factor
-                                + self.w_cross * raw_score
-                            )
-
+                        breakdown = self.policy.explain(
+                            candidate["features"], penalty_factor, raw_score, self.scoring_mode
+                        )
                         candidate['scoring'] = {
                             'raw_score': raw_score,
-                            'final_score': final_score,
+                            'final_score': breakdown.total,
+                            'score_breakdown': breakdown,
                             'predicted_class': pred_class,
                             'label': label_map[pred_class],
                             'label_probabilities': {
@@ -652,8 +636,9 @@ class TriadRankPipeline:
                 category_confidence=category['confidence'],
                 skill_overlap=candidate.get('skill_overlap', 0),
                 keyword_overlap=candidate.get('keyword_overlap', 0),
-                # Merged skills: categorized (Python/Docker/SQL/...) + ner_skills (other/hard_skill)
-                ner_skills=merge_extracted_skills(extraction) if extraction else candidate.get('skills', []),
+                ner_skills=candidate['skills'],
+                features=candidate['features'],
+                score_breakdown=scoring['score_breakdown'],
                 experience_years=extraction.get('experience_years', 0) or 0,
                 education=extraction.get('education', []) or [],
                 processing_time=0,
@@ -688,6 +673,6 @@ class TriadRankPipeline:
             CandidateResult for this single candidate
         """
         candidates = [{'id': 'single', 'text': resume_text}]
-        results = self.rank_candidates(job_description, job_category, candidates)
+        results = self.rank_candidates(job_description, job_category, candidates, top_k=1)
         
         return results[0]

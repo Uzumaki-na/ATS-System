@@ -19,7 +19,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from config import config
-from data.loaders import clean_resume_text, validate_category
+from data.loaders import clean_pdf_text, validate_category
 from data.pdf_processing import PDFProcessingConfig, PDFTextExtractor
 
 
@@ -227,7 +227,7 @@ def _build_candidates(
         if target_n is not None and len(candidates) >= target_n:
             break
         raw_text = extractor.extract(pdf_path)
-        cleaned = clean_resume_text(raw_text)
+        cleaned = clean_pdf_text(raw_text)
         if not cleaned or len(cleaned) < min_chars:
             continue
 
@@ -252,6 +252,7 @@ def _results_to_jsonable(results) -> List[Dict]:
         out.append(
             {
                 "candidate_id": r.candidate_id,
+                **r.explanation_fields(),
                 "final_score": r.final_score,
                 "raw_score": r.raw_score,
                 "label": r.label,
@@ -459,7 +460,8 @@ def parse_args() -> argparse.Namespace:
 
     parser.add_argument("--device", type=str, default=config.get("inference", {}).get("device", "auto"))
     parser.add_argument("--top_k", type=int, default=50)
-    parser.add_argument("--pipeline_top_k", type=int, default=100)
+    parser.add_argument("--pipeline_top_k", type=int, default=None,
+                        help="Override local retrieval depth. API mode uses the server policy.")
 
     parser.add_argument(
         "--use_api",
@@ -490,7 +492,12 @@ def parse_args() -> argparse.Namespace:
     )
 
     parser.add_argument("--output", type=str, default="")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.top_k < 1 or (args.pipeline_top_k is not None and args.pipeline_top_k < 1):
+        parser.error("Evaluation limits must be positive")
+    if args.use_api and args.pipeline_top_k is not None:
+        parser.error("--pipeline_top_k only controls local inference. API retrieval is server-configured.")
+    return args
 
 
 def main() -> int:
@@ -517,7 +524,7 @@ def main() -> int:
             model2_path=model2_path,
             model3_spacy_model=model3_spacy_model,
             device=args.device,
-            top_k=max(1, int(args.pipeline_top_k)),
+            retrieval_k=args.pipeline_top_k,
             category_penalty=config.get("penalties", {}).get("category_mismatch", 0.5),
         )
 
@@ -575,15 +582,14 @@ def main() -> int:
 
         if args.use_api:
             api_candidates = [{"id": c["id"], "text": c["text"]} for c in candidates]
-            request_top_k = max(int(args.top_k), int(args.pipeline_top_k))
             api_payload = {
                 "job_description": job_description,
                 "job_category": job_category,
                 "candidates": api_candidates,
-                "top_k": request_top_k,
+                "top_k": args.top_k,
             }
             api_response = _post_json(args.api_url, api_payload)
-            api_results = (api_response.get("results") or [])[: int(args.top_k)]
+            api_results = api_response.get("results") or []
 
             results_json = []
             for item in api_results:
@@ -592,8 +598,8 @@ def main() -> int:
         else:
             if pipeline is None:
                 raise RuntimeError("Local mode requires pipeline initialization")
-            results = pipeline.rank_candidates(job_description, job_category, candidates)
-            results_json = _results_to_jsonable(results[: args.top_k])
+            results = pipeline.rank_candidates(job_description, job_category, candidates, top_k=args.top_k)
+            results_json = _results_to_jsonable(results)
             for item in results_json:
                 cid = item.get("candidate_id")
                 item["true_category"] = id_to_true.get(cid, "UNKNOWN")
@@ -626,7 +632,7 @@ def main() -> int:
         return {
             "provenance": {
                 "git_sha": git_sha,
-                "scoring_mode": (config.get("inference", {}).get("scoring", {}) or {}).get("mode", "weighted"),
+                "scoring_mode": api_response.get("scoring_mode") if args.use_api else pipeline.scoring_mode,
                 "skill_extractor_mode": (config.get("inference", {}).get("tier3", {}) or {}).get("skill_extractor_mode", "trie"),
                 "candidate_pool_ids": [c["id"] for c in candidates],
                 "ndcg_definition": "binary_ground_truth_category_match",
@@ -644,7 +650,7 @@ def main() -> int:
                 "n_job_pdfs_available": len(job_paths),
                 "n_distractor_pdfs_available": len(dist_paths),
                 "min_chars": args.min_chars,
-                "pipeline_top_k": int(args.pipeline_top_k),
+                "pipeline_top_k": api_response.get("retrieval_k") if args.use_api else pipeline.retrieval_k,
                 "top_k_returned": min(args.top_k, len(results_json)),
                 "seed": seed,
                 "use_api": bool(args.use_api),

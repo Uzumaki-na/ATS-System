@@ -1,40 +1,77 @@
-# TriadRank ATS — single CPU inference service.
+# TriadRank ATS — single CPU inference service (Python 3.11).
 #
-# Configure in .env (gitignored; copy from .env.example):
-#   HF_TOKEN                 — read-scope token for the private checkpoint repos
-#   CHECKPOINT_REPO_CROSS    — e.g. Akuma1da/cross-encoder
-#   CHECKPOINT_REPO_CATEGORY — e.g. Akuma1da/category-encoder
+# Configure in .env (gitignored; copy from .env.example) or export in shell:
+#   TRIADRANK_ENV             — production (default; fails closed if TRIADRANK_API_KEY unset)
+#   TRIADRANK_API_KEY         — Bearer token required on protected routes in production
+#   TRIADRANK_CORS_ORIGINS    — comma-separated explicit allowed origins (optional)
+#   TRIADRANK_IMAGE           — image tag to run/build (default: triadrank-ats:2.0.0-rc)
+#   BIND_ADDRESS / HOST_PORT  — host bind (default: 127.0.0.1:8000 -> container 8000)
+#   TRIADRANK_SKILL_DB_PATH   — host path to verified private data/skill_db.json (mounted :ro)
+#   TRIADRANK_CHECKPOINTS_DIR — host dir with cross_encoder/ & category_encoder/ best_model.pt (:ro)
+#   TRIADRANK_HF_CACHE_DIR    — host offline HF cache dir (mounted :ro at /opt/hf-cache)
+#   HF_HUB_CACHE_CONTAINER    — /opt/hf-cache/hub (standard HF_HOME layout) or /opt/hf-cache (flat hub dir)
+#   EXPECTED_SKILL_DB_SHA256  — 64-hex SHA-256 of privately provisioned data/skill_db.json
 #
-# Trained checkpoints + base transformers models are fetched at first start into
-# the `hf-cache` named volume (mounts onto HF_HOME) and reused on every restart,
-# so the cold-download cost is paid exactly once per host.
+# Private skill_db.json, trained checkpoints, and HF base caches are NEVER baked
+# into the image. Bind mounts set create_host_path=false so missing host assets
+# fail closed instead of silently creating empty directories.
 
 services:
   triadrank-ats:
+    image: ${TRIADRANK_IMAGE:-triadrank-ats:2.0.0-rc}
     build:
       context: .
       args:
-        # Stamp the git ref into the image (see Dockerfile ARG block). Set these
-        # in your shell before `docker compose build`, or pass via --build-arg.
-        # Default "unknown" keeps a plain build working without provenance.
         GIT_SHA: ${GIT_SHA:-unknown}
-        GIT_TAG: ${GIT_TAG:-unknown}
-        # Opt-in: bake the PUBLIC HF base models + GLiNER into the image so a cold
-        # start (fresh replica, no persistent volume) doesn't re-download ~1.5GB
-        # each wake. Local dev: leave 0 (reuse the hf-cache volume). See Dockerfile.
+        GIT_TAG: ${GIT_TAG:-2.0.0-rc}
+        BUILD_PROFILE: ${BUILD_PROFILE:-production}
+        INSTALL_GLINER: ${INSTALL_GLINER:-0}
+        INSTALL_OBSERVABILITY: ${INSTALL_OBSERVABILITY:-0}
         BAKE_MODELS: ${BAKE_MODELS:-0}
     ports:
-      - "8000:8000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${HOST_PORT:-8000}:8000"
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
-      MODEL_DEVICE: cpu
-      UVICORN_WORKERS: 1
+      TRIADRANK_ENV: ${TRIADRANK_ENV:-production}
+      TRIADRANK_API_KEY: ${TRIADRANK_API_KEY:-}
+      TRIADRANK_CORS_ORIGINS: ${TRIADRANK_CORS_ORIGINS:-}
+      MODEL_DEVICE: ${MODEL_DEVICE:-cpu}
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
+      HF_HOME: /opt/hf-cache
+      HF_HUB_CACHE: ${HF_HUB_CACHE_CONTAINER:-/opt/hf-cache/hub}
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-1}
+      TRANSFORMERS_OFFLINE: ${TRANSFORMERS_OFFLINE:-1}
+      OTEL_EXPORTER_MODE: ${OTEL_EXPORTER_MODE:-none}
+      MODEL_REGISTRY_PATH: ${MODEL_REGISTRY_PATH:-docs/phase4/model_registry.json}
+      EXPECTED_SKILL_DB_SHA256: ${EXPECTED_SKILL_DB_SHA256:-}
+      TMPDIR: /tmp
     volumes:
-      - hf-cache:/opt/hf-cache
+      - type: bind
+        source: ${TRIADRANK_SKILL_DB_PATH:-./data/skill_db.json}
+        target: /app/data/skill_db.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${TRIADRANK_CHECKPOINTS_DIR:-./checkpoints}
+        target: /app/checkpoints
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${TRIADRANK_HF_CACHE_DIR:-./hf-cache}
+        target: /opt/hf-cache
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     restart: unless-stopped
-    # HEALTHCHECK lives in the Dockerfile (single source of truth); it returns
-    # unhealthy when /health serves 503 (pipeline not ready, or random fallback).
-
-volumes:
-  hf-cache:
+    # Single HEALTHCHECK lives in Dockerfile; /health returns 503 when degraded.

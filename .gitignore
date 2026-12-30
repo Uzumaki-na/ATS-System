@@ -104,14 +104,19 @@ celerybeat.pid
 # SageMath parsed files
 *.sage.py
 
-# Environments
+# Environments & local secrets
 .env
+.env.*
+!.env.example
 .venv
 env/
 venv/
 ENV/
+ats_env/
 env.bak/
 venv.bak/
+*.pem
+*.key
 
 # Spyder project settings
 .spyderproject
@@ -123,10 +128,11 @@ venv.bak/
 # mkdocs documentation
 /site
 
-# mypy
+# mypy / ruff
 .mypy_cache/
 .dmypy.json
 dmypy.json
+.ruff_cache/
 
 # Pyre type checker
 .pyre/
@@ -142,11 +148,29 @@ dmypy.json
 .DS_Store
 Thumbs.db
 
-# Project specific
+# Project specific (private assets, weights, caches)
 checkpoints/
 logs/
+hf-cache/
 *.pt
 *.pth
+*.ckpt
+*.bin
+*.safetensors
+*.onnx
+*.joblib
+*.npy
+*.npz
+*.parquet
+*.feather
+*.tsv
+*.sqlite
+*.sqlite3
+*.tar
+*.gz
+*.zip
+*.7z
+data/raw/
 data/processed/
 data/cache/
 __pycache__/
@@ -157,16 +181,26 @@ datasets/
 # Generated reports and evaluation output
 reports/
 
-# Tool artifacts (may regenerate)
+# Tool artifacts & agent scaffolding (preserve locally, never commit)
+.claude/
+.vercel/
 .impeccable/
 .playwright-cli/
 _bmad/
 _bmad-output/
 test-artifacts/
+test-results/
+playwright-report/
+blob-report/
+the-lab/.next-*/
+*.tsbuildinfo
+audit_tests/
+scripts/probes/
 
 # Generated reference documents (keep locally, not in repo)
 ANALYSIS_REPORT.md
 PRODUCT.md
+DEPLOYGUIDE.md
 design.md
 design-artifacts/
 

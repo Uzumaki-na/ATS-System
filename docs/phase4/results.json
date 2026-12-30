@@ -1,0 +1,600 @@
+{
+  "schema_version": "1.0.0",
+  "phase": "phase4",
+  "generated_at_utc": "2026-12-30T10:58:54.067231+00:00",
+  "scope": "local_cpu_only",
+  "environment": {
+    "python_version": "3.11.15",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "cpu_count_logical": 16,
+    "git_sha": "3012968",
+    "env": {
+      "HF_HUB_OFFLINE": "1",
+      "TRANSFORMERS_OFFLINE": "1",
+      "MODEL_DEVICE": "cpu",
+      "OMP_NUM_THREADS": "4",
+      "MKL_NUM_THREADS": "4"
+    },
+    "torch_version": "2.9.1+cpu",
+    "torch_num_threads": 4,
+    "cuda_available": false,
+    "transformers_version": "4.57.6",
+    "spacy_version": "3.7.5"
+  },
+  "models": {
+    "cross_encoder": {
+      "path": "checkpoints/cross_encoder/best_model.pt",
+      "size_bytes": 439330569,
+      "partial_sha256_16": "80e84f451e01e3ac",
+      "sha256_short": "659a0f8e0fc33c95"
+    },
+    "category_encoder": {
+      "path": "checkpoints/category_encoder/best_model.pt",
+      "size_bytes": 269075195,
+      "partial_sha256_16": "a3623f88a2194507",
+      "sha256_short": "fd561f4df4865f44"
+    },
+    "extractor": {
+      "path": "data/skill_db.json",
+      "size_bytes": 4567871,
+      "partial_sha256_16": "5f73c5caa194e6ab",
+      "sha256_short": "e0c7164042820f89"
+    }
+  },
+  "config_fingerprint_sha256": "59eda53dcc45adf1222f39f19a0339aecab4aa324538d123e1e206f12ae034ce",
+  "inputs": {
+    "baseline": {
+      "path": "docs/phase4/baseline.json",
+      "size_bytes": 15522,
+      "sha256": "764e65554ba841d3c69b52a5032b29d4d28ad316b31fb6f2247ce74e9e2def24"
+    },
+    "after": {
+      "path": "docs/phase4/after.json",
+      "size_bytes": 15508,
+      "sha256": "5083b94340c1006d5a0b56d5034e7eddf968687931733ba5887750304611bdd4"
+    },
+    "load_test": {
+      "path": "docs/phase4/load_test.json",
+      "size_bytes": 6759,
+      "sha256": "af0fb61480654cff0886986adba088b99bd01dede6cbf8f28131e1afa44376cc"
+    },
+    "model_registry": {
+      "path": "docs/phase4/model_registry.json",
+      "size_bytes": 4533,
+      "sha256": "128d706caf8e4cced7d870909ecec916bef62101a04c7a84b6cca8463cbfc026"
+    },
+    "release_gate": {
+      "path": "docs/phase4/release_gate.json",
+      "size_bytes": 4908,
+      "sha256": "927e73f9ceabfcc50a316e6c869af77e0ccdda8e72953fb800d8e2281b27bbe6"
+    },
+    "phase2_results": {
+      "path": "docs/phase2/results.json",
+      "size_bytes": 84486,
+      "sha256": "cf5b055b1666ba783784f21a35764a531feba14b735f698c78bbe5289960c1fa"
+    }
+  },
+  "comparison": {
+    "pdf_synthetic_before_mean_ms": 1240.283,
+    "pdf_synthetic_after_mean_ms": 362.457,
+    "pdf_synthetic_delta_pct": -70.78,
+    "pdf_real_before_mean_ms": 3091.389,
+    "pdf_real_after_mean_ms": 1431.091,
+    "pdf_real_delta_pct": -53.71,
+    "pipeline_before_mean_ms": 1957.945,
+    "pipeline_after_mean_ms": 1979.55,
+    "pipeline_delta_pct": 1.1,
+    "evidence_before_mean_ms": 4.628,
+    "evidence_after_mean_ms": 4.392,
+    "evidence_delta_pct": -5.1,
+    "parity_match": true,
+    "pdf_synthetic_parity_match": true,
+    "pdf_real_parity_match": true
+  },
+  "stages_before_ms": {
+    "tier3_ms": {
+      "n": 12,
+      "total_ms": 1571.404,
+      "mean_ms": 130.95,
+      "p50_ms": 130.381,
+      "p95_ms": 149.282,
+      "p99_ms": 152.862,
+      "min_ms": 112.215,
+      "max_ms": 153.756
+    },
+    "tier3_spacy_ms": {
+      "n": 12,
+      "total_ms": 1514.096,
+      "mean_ms": 126.175,
+      "p50_ms": 125.587,
+      "p95_ms": 144.268,
+      "p99_ms": 147.802,
+      "min_ms": 108.047,
+      "max_ms": 148.686
+    },
+    "tier3_trie_ms": {
+      "n": 12,
+      "total_ms": 15.612,
+      "mean_ms": 1.301,
+      "p50_ms": 1.314,
+      "p95_ms": 1.505,
+      "p99_ms": 1.536,
+      "min_ms": 1.056,
+      "max_ms": 1.544
+    },
+    "tier3_other_ms": {
+      "n": 12,
+      "total_ms": 41.695,
+      "mean_ms": 3.475,
+      "p50_ms": 3.552,
+      "p95_ms": 3.733,
+      "p99_ms": 3.79,
+      "min_ms": 3.112,
+      "max_ms": 3.805
+    },
+    "tier2_ms": {
+      "n": 12,
+      "total_ms": 4899.057,
+      "mean_ms": 408.255,
+      "p50_ms": 400.726,
+      "p95_ms": 466.592,
+      "p99_ms": 474.748,
+      "min_ms": 351.509,
+      "max_ms": 476.788
+    },
+    "tier1_ms": {
+      "n": 12,
+      "total_ms": 16968.98,
+      "mean_ms": 1414.082,
+      "p50_ms": 1376.738,
+      "p95_ms": 1617.604,
+      "p99_ms": 1634.579,
+      "min_ms": 1183.891,
+      "max_ms": 1638.823
+    },
+    "pipeline_ms": {
+      "n": 12,
+      "total_ms": 23439.808,
+      "mean_ms": 1953.317,
+      "p50_ms": 1902.109,
+      "p95_ms": 2201.748,
+      "p99_ms": 2235.789,
+      "min_ms": 1715.33,
+      "max_ms": 2244.299
+    },
+    "jd_evidence_ms": {
+      "n": 12,
+      "total_ms": 8.818,
+      "mean_ms": 0.735,
+      "p50_ms": 0.741,
+      "p95_ms": 0.896,
+      "p99_ms": 0.899,
+      "min_ms": 0.575,
+      "max_ms": 0.899
+    },
+    "cand_evidence_ms": {
+      "n": 12,
+      "total_ms": 46.38,
+      "mean_ms": 3.865,
+      "p50_ms": 3.596,
+      "p95_ms": 6.622,
+      "p99_ms": 7.013,
+      "min_ms": 1.975,
+      "max_ms": 7.111
+    },
+    "evidence_ms": {
+      "n": 12,
+      "total_ms": 55.531,
+      "mean_ms": 4.628,
+      "p50_ms": 4.236,
+      "p95_ms": 7.554,
+      "p99_ms": 7.939,
+      "min_ms": 2.673,
+      "max_ms": 8.035
+    },
+    "total_ms": {
+      "n": 12,
+      "total_ms": 23495.338,
+      "mean_ms": 1957.945,
+      "p50_ms": 1905.809,
+      "p95_ms": 2207.948,
+      "p99_ms": 2241.05,
+      "min_ms": 1719.651,
+      "max_ms": 2249.326
+    }
+  },
+  "stages_after_ms": {
+    "tier3_ms": {
+      "n": 12,
+      "total_ms": 1534.222,
+      "mean_ms": 127.852,
+      "p50_ms": 123.15,
+      "p95_ms": 155.093,
+      "p99_ms": 157.404,
+      "min_ms": 113.885,
+      "max_ms": 157.982
+    },
+    "tier3_spacy_ms": {
+      "n": 12,
+      "total_ms": 1477.309,
+      "mean_ms": 123.109,
+      "p50_ms": 118.549,
+      "p95_ms": 149.938,
+      "p99_ms": 152.079,
+      "min_ms": 109.524,
+      "max_ms": 152.615
+    },
+    "tier3_trie_ms": {
+      "n": 12,
+      "total_ms": 15.474,
+      "mean_ms": 1.289,
+      "p50_ms": 1.298,
+      "p95_ms": 1.474,
+      "p99_ms": 1.476,
+      "min_ms": 1.044,
+      "max_ms": 1.477
+    },
+    "tier3_other_ms": {
+      "n": 12,
+      "total_ms": 41.44,
+      "mean_ms": 3.453,
+      "p50_ms": 3.457,
+      "p95_ms": 3.775,
+      "p99_ms": 3.871,
+      "min_ms": 3.039,
+      "max_ms": 3.895
+    },
+    "tier2_ms": {
+      "n": 12,
+      "total_ms": 4905.464,
+      "mean_ms": 408.789,
+      "p50_ms": 396.998,
+      "p95_ms": 474.081,
+      "p99_ms": 495.596,
+      "min_ms": 336.196,
+      "max_ms": 500.975
+    },
+    "tier1_ms": {
+      "n": 12,
+      "total_ms": 17261.866,
+      "mean_ms": 1438.489,
+      "p50_ms": 1435.069,
+      "p95_ms": 1750.393,
+      "p99_ms": 1753.484,
+      "min_ms": 1079.124,
+      "max_ms": 1754.257
+    },
+    "pipeline_ms": {
+      "n": 12,
+      "total_ms": 23701.899,
+      "mean_ms": 1975.158,
+      "p50_ms": 1953.508,
+      "p95_ms": 2340.057,
+      "p99_ms": 2372.099,
+      "min_ms": 1535.596,
+      "max_ms": 2380.109
+    },
+    "jd_evidence_ms": {
+      "n": 12,
+      "total_ms": 8.772,
+      "mean_ms": 0.731,
+      "p50_ms": 0.728,
+      "p95_ms": 0.898,
+      "p99_ms": 0.947,
+      "min_ms": 0.59,
+      "max_ms": 0.959
+    },
+    "cand_evidence_ms": {
+      "n": 12,
+      "total_ms": 43.585,
+      "mean_ms": 3.632,
+      "p50_ms": 3.358,
+      "p95_ms": 5.232,
+      "p99_ms": 5.396,
+      "min_ms": 1.964,
+      "max_ms": 5.437
+    },
+    "evidence_ms": {
+      "n": 12,
+      "total_ms": 52.704,
+      "mean_ms": 4.392,
+      "p50_ms": 3.989,
+      "p95_ms": 6.001,
+      "p99_ms": 6.149,
+      "min_ms": 2.723,
+      "max_ms": 6.186
+    },
+    "total_ms": {
+      "n": 12,
+      "total_ms": 23754.603,
+      "mean_ms": 1979.55,
+      "p50_ms": 1958.206,
+      "p95_ms": 2345.314,
+      "p99_ms": 2377.763,
+      "min_ms": 1539.612,
+      "max_ms": 2385.876
+    }
+  },
+  "load_test": {
+    "endpoint": "/rank/single",
+    "scope": "local_loopback_bounded",
+    "fixture_type": "synthetic",
+    "settings": {
+      "concurrency_levels": [
+        1,
+        2,
+        4
+      ],
+      "requests_per_level": 4,
+      "warmup_requests": 1,
+      "timeout_seconds": 30.0,
+      "max_duration_seconds": 90.0
+    },
+    "server_concurrency": {
+      "before": {
+        "max_concurrency": 1,
+        "max_queue": 2,
+        "queue_timeout_seconds": 15.0,
+        "retry_after_seconds": 1,
+        "active": 0,
+        "queued": 0,
+        "shutting_down": false,
+        "peak_active": 0,
+        "peak_queued": 0,
+        "accepted_total": 0,
+        "completed_total": 0,
+        "rejected_full_total": 0,
+        "rejected_shutdown_total": 0,
+        "queue_timeout_total": 0,
+        "cancelled_total": 0,
+        "error_total": 0
+      },
+      "after": {
+        "max_concurrency": 1,
+        "max_queue": 2,
+        "queue_timeout_seconds": 15.0,
+        "retry_after_seconds": 1,
+        "active": 0,
+        "queued": 0,
+        "shutting_down": false,
+        "peak_active": 1,
+        "peak_queued": 2,
+        "accepted_total": 12,
+        "completed_total": 12,
+        "rejected_full_total": 1,
+        "rejected_shutdown_total": 0,
+        "queue_timeout_total": 0,
+        "cancelled_total": 0,
+        "error_total": 0
+      }
+    },
+    "cold_summary": {
+      "total_requests": 1,
+      "success_count": 1,
+      "overload_count": 0,
+      "timeout_count": 0,
+      "error_count": 0,
+      "status_codes": {
+        "200": 1
+      },
+      "overload_codes": {},
+      "error_codes": {},
+      "elapsed_seconds": 0.431,
+      "throughput_rps": 2.321,
+      "success_rps": 2.321,
+      "latency_ms": {
+        "n": 1,
+        "total_ms": 430.927,
+        "mean_ms": 430.927,
+        "p50_ms": 430.927,
+        "p95_ms": 430.927,
+        "p99_ms": 430.927,
+        "min_ms": 430.927,
+        "max_ms": 430.927
+      },
+      "success_latency_ms": {
+        "n": 1,
+        "total_ms": 430.927,
+        "mean_ms": 430.927,
+        "p50_ms": 430.927,
+        "p95_ms": 430.927,
+        "p99_ms": 430.927,
+        "min_ms": 430.927,
+        "max_ms": 430.927
+      }
+    },
+    "warm_summary": {
+      "total_requests": 12,
+      "success_count": 11,
+      "overload_count": 1,
+      "timeout_count": 0,
+      "error_count": 0,
+      "status_codes": {
+        "200": 11,
+        "503": 1
+      },
+      "overload_codes": {
+        "inference_overloaded": 1
+      },
+      "error_codes": {},
+      "elapsed_seconds": 4.285,
+      "throughput_rps": 2.8,
+      "success_rps": 2.567,
+      "latency_ms": {
+        "n": 12,
+        "total_ms": 6498.44,
+        "mean_ms": 541.537,
+        "p50_ms": 494.98,
+        "p95_ms": 920.975,
+        "p99_ms": 1080.379,
+        "min_ms": 7.08,
+        "max_ms": 1120.23
+      },
+      "success_latency_ms": {
+        "n": 11,
+        "total_ms": 6491.36,
+        "mean_ms": 590.124,
+        "p50_ms": 506.368,
+        "p95_ms": 939.09,
+        "p99_ms": 1084.002,
+        "min_ms": 329.498,
+        "max_ms": 1120.23
+      }
+    },
+    "by_concurrency": [
+      {
+        "concurrency": 1,
+        "total_requests": 4,
+        "success_count": 4,
+        "overload_count": 0,
+        "timeout_count": 0,
+        "error_count": 0,
+        "status_codes": {
+          "200": 4
+        },
+        "overload_codes": {},
+        "error_codes": {},
+        "elapsed_seconds": 1.674,
+        "throughput_rps": 2.39,
+        "success_rps": 2.39,
+        "latency_ms": {
+          "n": 4,
+          "total_ms": 1673.031,
+          "mean_ms": 418.258,
+          "p50_ms": 418.583,
+          "p95_ms": 502.951,
+          "p99_ms": 505.684,
+          "min_ms": 329.498,
+          "max_ms": 506.368
+        },
+        "success_latency_ms": {
+          "n": 4,
+          "total_ms": 1673.031,
+          "mean_ms": 418.258,
+          "p50_ms": 418.583,
+          "p95_ms": 502.951,
+          "p99_ms": 505.684,
+          "min_ms": 329.498,
+          "max_ms": 506.368
+        }
+      },
+      {
+        "concurrency": 2,
+        "total_requests": 4,
+        "success_count": 4,
+        "overload_count": 0,
+        "timeout_count": 0,
+        "error_count": 0,
+        "status_codes": {
+          "200": 4
+        },
+        "overload_codes": {},
+        "error_codes": {},
+        "elapsed_seconds": 1.489,
+        "throughput_rps": 2.686,
+        "success_rps": 2.686,
+        "latency_ms": {
+          "n": 4,
+          "total_ms": 2589.298,
+          "mean_ms": 647.324,
+          "p50_ms": 718.484,
+          "p95_ms": 753.721,
+          "p99_ms": 757.103,
+          "min_ms": 394.38,
+          "max_ms": 757.949
+        },
+        "success_latency_ms": {
+          "n": 4,
+          "total_ms": 2589.298,
+          "mean_ms": 647.324,
+          "p50_ms": 718.484,
+          "p95_ms": 753.721,
+          "p99_ms": 757.103,
+          "min_ms": 394.38,
+          "max_ms": 757.949
+        }
+      },
+      {
+        "concurrency": 4,
+        "total_requests": 4,
+        "success_count": 3,
+        "overload_count": 1,
+        "timeout_count": 0,
+        "error_count": 0,
+        "status_codes": {
+          "503": 1,
+          "200": 3
+        },
+        "overload_codes": {
+          "inference_overloaded": 1
+        },
+        "error_codes": {},
+        "elapsed_seconds": 1.122,
+        "throughput_rps": 3.564,
+        "success_rps": 2.673,
+        "latency_ms": {
+          "n": 4,
+          "total_ms": 2236.111,
+          "mean_ms": 559.028,
+          "p50_ms": 554.401,
+          "p95_ms": 1062.867,
+          "p99_ms": 1108.757,
+          "min_ms": 7.08,
+          "max_ms": 1120.23
+        },
+        "success_latency_ms": {
+          "n": 3,
+          "total_ms": 2229.031,
+          "mean_ms": 743.01,
+          "p50_ms": 737.807,
+          "p95_ms": 1081.988,
+          "p99_ms": 1112.582,
+          "min_ms": 370.994,
+          "max_ms": 1120.23
+        }
+      }
+    ],
+    "health_during_load": {
+      "probe_count": 17,
+      "ok_count": 17,
+      "availability_pct": 100.0,
+      "latency_ms": {
+        "n": 17,
+        "total_ms": 41.754,
+        "mean_ms": 2.456,
+        "p50_ms": 2.403,
+        "p95_ms": 3.02,
+        "p99_ms": 3.558,
+        "min_ms": 2.102,
+        "max_ms": 3.693
+      }
+    }
+  },
+  "release_gate": {
+    "passed": true,
+    "exit_code": 0,
+    "evidence_status": "synthetic_and_measured_only",
+    "approval_note": "Automated gate result only; does not grant human release approval.",
+    "thresholds": {
+      "max_age_days": 90.0,
+      "min_ndcg_at_5": 0.7,
+      "min_pairwise_acc": 0.65,
+      "max_hard_neg_topk_rate": 0.5,
+      "max_latency_regression_pct": 15.0,
+      "max_error_rate": 0.01,
+      "max_overload_rate": 0.25,
+      "min_health_availability_pct": 99.0,
+      "min_health_probes": 1
+    }
+  },
+  "limitations": [
+    "All measurements are single-host loopback CPU runs (Windows, 4 torch/OMP/MKL threads), not multi-replica production deployments or GPU serving.",
+    "Configured admission capacity in the local load test (MAX_CONCURRENT_INFERENCE=1, MAX_INFERENCE_QUEUE=2, queue_timeout=15s, Retry-After=1s) differs from default runtime env (MAX_CONCURRENT_INFERENCE=1, MAX_INFERENCE_QUEUE=16, queue_timeout=30s) and reflects observed peak_active=1, peak_queued=2 on this run.",
+    "Baseline synthetic PDF mean (1240.28 ms) experienced transient host CPU jitter during measurement; single-pass PDF latency (362.46 ms synthetic, 1431.09 ms real) remains consistent across runs while ML inference latency (Tier 1 BERT cross-encoder ~72.7%) is unchanged within CPU variance.",
+    "Quality metrics referenced by the release gate come from synthetic Phase 2 benchmark triadrank-phase2-synthetic-v1 (is_human_judgment=false); no human approval is claimed. Running with --require-human-evidence fails closed with exit code 7.",
+    "GLiNER was not installed locally (gliner_status=fallback_regex); un-scored job-title spans use regex fallback.",
+    "OpenTelemetry external exports are disabled by default (OTEL_EXPORTER_MODE=none); optional SDK verified in-memory when installed."
+  ],
+  "contains_private_data": false
+}

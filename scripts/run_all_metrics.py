@@ -1,4 +1,4 @@
-"""Comprehensive zero-leakage metrics suite for TriadRank ATS (post-retrain).
+"""Component and full-pool ranking metrics for TriadRank ATS.
 
 Computes EVERY metric in one reproducible GPU run using the exact same
 candidate pools and retrained checkpoints:
@@ -12,12 +12,12 @@ candidate pools and retrained checkpoints:
   7. End-to-end 3-Tier TriadRank (weighted mode) vs BM25Okapi vs TF-IDF (1g/1-2g)
      across the exact 10-category x {near, far} matrix on real PDFs
      -> writes evaluation_report.json, evaluation_report.csv, reports/baselines.json
-  8. Within-category fine-ranking AUC (weighted vs legacy + shuffle control)
+  8. Strictly held-out 24-way PDF retrieval across ten job queries
   9. Writes consolidated reports/all_metrics_summary.json
 
-Note: Uses SkillTrie + keyword Jaccard (exact scoring math of
-pipeline/inference.py:_tier3_extraction) so full GPU eval runs cleanly even
-when spaCy/GLiNER aren't installed.
+The mixed-category matrix includes training documents. The held-out pool is
+reported separately. Both run production inference with retrieval uncapped
+so ranking policies can be compared on identical candidates.
 """
 
 from __future__ import annotations
@@ -46,21 +46,14 @@ from pypdf import PdfReader
 from scipy import stats as scipy_stats
 from scipy.optimize import minimize_scalar
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, mean_absolute_error, mean_squared_error
-from transformers import AutoTokenizer
-
-import types
-if "spacy" not in sys.modules:
-    try:
-        import spacy  # noqa: F401
-    except ImportError:
-        sys.modules["spacy"] = types.ModuleType("spacy")
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from config import config
-from models.category_encoder import CategoryEncoder
-from models.cross_encoder import MultiHeadCrossEncoder
+from data.loaders import clean_pdf_text
+from data.pdf_processing import PDFProcessingConfig, PDFTextExtractor
+from pipeline.inference import TriadRankPipeline
 from models.skill_trie import SkillTrie
 from scripts.eval_baselines import BM25Okapi, binary_ranking_metrics, score_bm25, score_tfidf
 from scripts.eval_rank_pdfs import (
@@ -73,12 +66,6 @@ from scripts.eval_rank_pdfs import (
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 AMP_DTYPE = torch.bfloat16 if (DEVICE == "cuda" and torch.cuda.is_bf16_supported()) else torch.float16
-
-STOPWORDS = {
-    "the", "and", "for", "are", "but", "not", "you", "all", "can", "had",
-    "her", "was", "one", "our", "out", "has", "have", "been", "were", "they",
-    "their", "with", "this",
-}
 
 REGEX_SKILL_PATTERNS = [
     r"\b(python|java|javascript|typescript|c\+\+|c#|ruby|go|rust|scala|kotlin|swift|php|perl|r)\b",
@@ -111,25 +98,40 @@ def extract_pdf_text(path: str) -> str:
         return ""
 
 
-def keyword_jaccard(t1: str, t2: str) -> float:
-    w1 = set(re.findall(r"\b[a-zA-Z]{3,}\b", t1.lower())) - STOPWORDS
-    w2 = set(re.findall(r"\b[a-zA-Z]{3,}\b", t2.lower())) - STOPWORDS
-    union = w1 | w2
-    return float(len(w1 & w2) / len(union)) if union else 0.0
-
-
-def skill_jaccard(s1: list[str], s2: list[str]) -> float:
-    a = {s.lower() for s in s1}
-    b = {s.lower() for s in s2}
-    u = a | b
-    return float(len(a & b) / len(u)) if u else 0.0
-
-
-def get_penalty(pred: str, target: str, sim_table: dict, default_pen: float) -> float:
-    if pred == target:
-        return 1.0
-    sim = sim_table.get(f"{pred},{target}") or sim_table.get(f"{target},{pred}")
-    return float(sim) if sim is not None else float(default_pen)
+def score_pool(ranker: TriadRankPipeline, jd: str, category: str, candidates: list[dict]) -> list[dict]:
+    """Compare policies using the exact same production features and model outputs."""
+    labels = {c["id"]: c["true_category"] for c in candidates}
+    results = ranker.rank_candidates(jd, category, candidates, top_k=len(candidates))
+    if len(results) != len(candidates) or len(labels) != len(candidates):
+        raise ValueError("Full-pool comparison requires unique IDs and uncapped retrieval")
+    scored = []
+    for result in results:
+        factor = result.metadata["penalty_factor"]
+        scores = {
+            mode: ranker.policy.explain(result.features, factor, result.raw_score, mode).total
+            for mode in ("weighted", "legacy", "coverage")
+        }
+        scored.append({
+            "candidate_id": result.candidate_id,
+            "true_category": labels[result.candidate_id],
+            "final_score": scores["weighted"],
+            "legacy_score": scores["legacy"],
+            "coverage_score": scores["coverage"],
+            "raw_score": result.raw_score,
+            "label": result.label,
+            "label_probabilities": result.label_probabilities,
+            "category": {
+                "match": result.category_match,
+                "predicted": result.category_predicted,
+                "confidence": result.category_confidence,
+            },
+            "penalty_factor": factor,
+            "skill_overlap": result.skill_overlap,
+            "skill_coverage": result.features.skill_coverage,
+            "keyword_overlap": result.keyword_overlap,
+            "n_skills": len(result.ner_skills),
+        })
+    return sorted(scored, key=lambda row: row["final_score"], reverse=True)
 
 
 def compute_ece(probs: np.ndarray, preds: np.ndarray, targets: np.ndarray, n_bins: int = 10) -> float:
@@ -195,13 +197,18 @@ def main():
     git_sha = get_git_sha()
     print(f"Running full metrics suite on device={DEVICE}, dtype={AMP_DTYPE}, git={git_sha}")
 
-    # Load models + tokenizer + SkillTrie
-    cat_model = CategoryEncoder.load(str(ROOT / "checkpoints/category_encoder/best_model.pt"), device=DEVICE)
-    cat_model.eval()
-    ce_model = MultiHeadCrossEncoder.load(str(ROOT / "checkpoints/cross_encoder/best_model.pt"), device=DEVICE)
-    ce_model.eval()
-    cat_tok = AutoTokenizer.from_pretrained("distilbert-base-uncased", token=False)
-    ce_tok = AutoTokenizer.from_pretrained("bert-base-uncased", token=False)
+    ranker = TriadRankPipeline(
+        model1_path=config["models"]["cross_encoder"]["save_path"],
+        model2_path=config["models"]["category_encoder"]["save_path"],
+        model3_spacy_model=config["models"]["extractor"]["spacy_model"],
+        category_penalty=config["penalties"]["category_mismatch"],
+        device=DEVICE,
+    )
+    # This suite compares full pools. eval_rank_pdfs exercises the deployed shortlist.
+    ranker.retrieval_k = None
+    ranker.scoring_mode = "weighted"
+    cat_model, cat_tok = ranker.model2, ranker._cat_tokenizer
+    ce_model, ce_tok = ranker.model1, ranker._cross_tokenizer
     trie = SkillTrie(str(ROOT / "data/skill_db.json"))
     id_to_name = cat_model.id_to_name
     name_to_id = cat_model.category_to_idx
@@ -410,23 +417,20 @@ def main():
 
     # ── 7. End-to-end 3-Tier TriadRank vs BM25 / TF-IDF on real PDFs ──
     print("\n[7/7] End-to-end 20-run PDF ranking matrix (TriadRank weighted vs BM25 / TF-IDF)...")
-    # Pre-cache extracted text for all PDFs once!
+    # Match /rank/pdf extraction and cleaning without writing résumé text to disk.
+    pdf_extractor = PDFTextExtractor(PDFProcessingConfig(cache_enabled=False))
     pdf_cache: dict[str, str] = {}
     def get_pdf(p: str) -> str:
         if p not in pdf_cache:
-            pdf_cache[p] = extract_pdf_text(p)
+            pdf_cache[p] = clean_pdf_text(pdf_extractor.extract(p))
         return pdf_cache[p]
 
-    sim_table = config.get("penalties", {}).get("category_similarity", {}) or {}
-    default_pen = float(config.get("penalties", {}).get("category_mismatch", 0.5))
-    w_cfg = (config.get("inference", {}).get("scoring", {}) or {}).get("weights", {}) or {}
-    w_content = float(w_cfg.get("content_overlap", 0.50))
-    w_cat = float(w_cfg.get("category", 0.30))
-    w_ce = float(w_cfg.get("cross_encoder", 0.20))
-    t3_cfg = (config.get("inference", {}).get("tier3", {}) or {})
-    w_skill = float(t3_cfg.get("skill_weight", 0.7))
-    w_kw = float(t3_cfg.get("keyword_weight", 0.3))
-    label_map = {0: "Bad Fit", 1: "Potential Fit", 2: "Good Fit"}
+    ranking_provenance = {
+        "git_sha": git_sha, "scoring_mode": "weighted", "retrieval_k": None,
+        "skill_extractor_mode": ranker.extractor.skill_extractor_mode,
+        "pool_policy": "full_pool",
+    }
+    summary["ranking_provenance"] = ranking_provenance
 
     eval_reports, csv_rows, baseline_runs = [], [], []
     run_idx = 0
@@ -464,53 +468,8 @@ def main():
                     n_d += 1
             rng.shuffle(cands)
 
-            # Tier 3: SkillTrie + keyword Jaccard
-            jd_skills = [m["skill"] for m in trie.match(jd)]
-            for c in cands:
-                sks = [m["skill"] for m in trie.match(c["text"])]
-                c["skills"] = sks
-                c["skill_overlap"] = skill_jaccard(sks, jd_skills)
-                c["keyword_overlap"] = keyword_jaccard(c["text"], jd)
-                c["content_overlap"] = w_skill * c["skill_overlap"] + w_kw * c["keyword_overlap"]
-
-            # Tier 2: CategoryEncoder (batch)
-            _, cat_pr, cat_pd = batch_cat_predict(cat_model, cat_tok, [c["text"] for c in cands], bs=100)
-            # Tier 1: CrossEncoder (batch, token_type_ids=True)
-            ce_sc, ce_pr, ce_pd = batch_ce_predict(ce_model, ce_tok, [(c["text"], jd) for c in cands], bs=50)
-
-            scored = []
-            for i, c in enumerate(cands):
-                pred_cat = id_to_name[int(cat_pd[i])]
-                cat_match = pred_cat == jc
-                pen = get_penalty(pred_cat, jc, sim_table, default_pen)
-                raw = float(ce_sc[i])
-                final = w_content * c["content_overlap"] + w_cat * pen + w_ce * raw
-                scored.append({
-                    "candidate_id": c["id"],
-                    "true_category": c["true_category"],
-                    "final_score": round(final, 6),
-                    "raw_score": round(raw, 6),
-                    "label": label_map[int(ce_pd[i])],
-                    "label_probabilities": {
-                        "Bad Fit": round(float(ce_pr[i, 0]), 6),
-                        "Potential Fit": round(float(ce_pr[i, 1]), 6),
-                        "Good Fit": round(float(ce_pr[i, 2]), 6),
-                    },
-                    "category": {
-                        "match": cat_match,
-                        "predicted": pred_cat,
-                        "confidence": round(float(cat_pr[i].max()), 6),
-                    },
-                    "penalty_factor": round(pen, 4),
-                    "skill_overlap": round(c["skill_overlap"], 6),
-                    "keyword_overlap": round(c["keyword_overlap"], 6),
-                    "n_skills": len(c["skills"]),
-                    "processing_time": 0.0,
-                })
-            scored.sort(key=lambda x: x["final_score"], reverse=True)
+            scored = score_pool(ranker, jd, jc, cands)
             dt = time.time() - t0
-            for s in scored:
-                s["processing_time"] = round(dt, 4)
 
             top50 = scored[:50]
             tr_metrics = binary_ranking_metrics(
@@ -520,7 +479,12 @@ def main():
             )
             # Also legacy-mode comparison on EXACT SAME scores
             leg_metrics = binary_ranking_metrics(
-                [s["raw_score"] * s["penalty_factor"] for s in scored],
+                [s["legacy_score"] for s in scored],
+                [s["true_category"] for s in scored],
+                jc, n_j, k_ndcg=10, k_recall=50,
+            )
+            coverage_metrics = binary_ranking_metrics(
+                [s["coverage_score"] for s in scored],
                 [s["true_category"] for s in scored],
                 jc, n_j, k_ndcg=10, k_recall=50,
             )
@@ -537,6 +501,7 @@ def main():
                 "metrics": {
                     "triadrank_weighted": tr_metrics,
                     "triadrank_legacy": leg_metrics,
+                    "triadrank_coverage": coverage_metrics,
                     "tfidf_1_2gram": b_bi,
                     "tfidf_unigram": b_uni,
                     "bm25_okapi": b_bm25,
@@ -586,8 +551,7 @@ def main():
             csv_rows.append(row)
             eval_reports.append({
                 "provenance": {
-                    "git_sha": git_sha, "scoring_mode": "weighted",
-                    "skill_extractor_mode": "trie_post_fix", "ndcg_definition": "binary_ground_truth_category_match",
+                    **ranking_provenance, "ndcg_definition": "binary_ground_truth_category_match",
                     "candidate_pool_ids": [c["id"] for c in cands],
                 },
                 "job_category": jc, "distractor_category": dc, "tag": tag,
@@ -606,7 +570,7 @@ def main():
 
     # Aggregate baselines + TriadRank
     base_summary = {}
-    methods = ["triadrank_weighted", "triadrank_legacy", "tfidf_1_2gram", "tfidf_unigram", "bm25_okapi"]
+    methods = ["triadrank_weighted", "triadrank_legacy", "triadrank_coverage", "tfidf_1_2gram", "tfidf_unigram", "bm25_okapi"]
     for split_name, pred_fn in [("all", lambda r: True), ("near", lambda r: r["tag"] == "near"), ("far", lambda r: r["tag"] == "far")]:
         sub = [r for r in baseline_runs if pred_fn(r)]
         base_summary[split_name] = {
@@ -631,7 +595,7 @@ def main():
         w.writerows(csv_rows)
     (ROOT / "evaluation_report.json").write_text(
         json.dumps({
-            "provenance": {"git_sha": git_sha, "scoring_mode": "weighted", "generated_at": datetime.now(timezone.utc).isoformat()},
+            "provenance": {**ranking_provenance, "generated_at": datetime.now(timezone.utc).isoformat()},
             "matrix_job_categories": MATRIX_JOB_CATEGORIES,
             "tests_ran": len(eval_reports),
             "avg_match_rate": round(avg_match, 6),
@@ -642,7 +606,7 @@ def main():
     )
     Path(ROOT / "reports").mkdir(exist_ok=True)
     (ROOT / "reports/baselines.json").write_text(
-        json.dumps({"git_sha": git_sha, "seed": 42, "n_runs": len(baseline_runs), "summary": base_summary, "runs": baseline_runs}, indent=2),
+        json.dumps({**ranking_provenance, "seed": 42, "n_runs": len(baseline_runs), "summary": base_summary, "runs": baseline_runs}, indent=2),
         encoding="utf-8",
     )
 
@@ -657,27 +621,27 @@ def main():
             unseen_pool.append({"id": f"{pdf_path.parent.name}::{pdf_path.stem}", "text": txt, "true_category": pdf_path.parent.name})
     unseen_docs = [c["text"] for c in unseen_pool]
     unseen_cats = [c["true_category"] for c in unseen_pool]
-    _, u_cat_pr, u_cat_pd = batch_cat_predict(cat_model, cat_tok, unseen_docs, bs=128)
     u_runs = []
     for jc in MATRIX_JOB_CATEGORIES:
         n_rel = sum(1 for c in unseen_cats if c == jc)
         if n_rel == 0:
             continue
         jd = _read_jd_from_dir(str(ROOT / "jds"), jc) or _default_jd_for_category(jc)
-        jd_sk = [m["skill"] for m in trie.match(jd)]
-        u_ce_sc, _, _ = batch_ce_predict(ce_model, ce_tok, [(d, jd) for d in unseen_docs], bs=64)
-        w_scores, l_scores = [], []
-        for i, c in enumerate(unseen_pool):
-            sk = [m["skill"] for m in trie.match(c["text"])]
-            content = w_skill * skill_jaccard(sk, jd_sk) + w_kw * keyword_jaccard(c["text"], jd)
-            pen = get_penalty(id_to_name[int(u_cat_pd[i])], jc, sim_table, default_pen)
-            raw = float(u_ce_sc[i])
-            w_scores.append(w_content * content + w_cat * pen + w_ce * raw)
-            l_scores.append(raw * pen)
+        scored = score_pool(ranker, jd, jc, unseen_pool)
+        ranked_categories = [row["true_category"] for row in scored]
+        comparisons = {
+            method: binary_ranking_metrics(
+                [row[key] for row in scored], ranked_categories, jc, n_rel, k_ndcg=10, k_recall=20,
+            )
+            for method, key in (
+                ("triadrank_weighted", "final_score"),
+                ("triadrank_legacy", "legacy_score"),
+                ("triadrank_coverage", "coverage_score"),
+            )
+        }
         u_runs.append({
             "job_category": jc, "n_rel": n_rel, "pool": len(unseen_pool),
-            "triadrank_weighted": binary_ranking_metrics(w_scores, unseen_cats, jc, n_rel, k_ndcg=10, k_recall=20),
-            "triadrank_legacy": binary_ranking_metrics(l_scores, unseen_cats, jc, n_rel, k_ndcg=10, k_recall=20),
+            **comparisons,
             "tfidf_1_2gram": binary_ranking_metrics(score_tfidf(unseen_docs, jd, (1, 2)), unseen_cats, jc, n_rel, k_ndcg=10, k_recall=20),
             "tfidf_unigram": binary_ranking_metrics(score_tfidf(unseen_docs, jd, (1, 1)), unseen_cats, jc, n_rel, k_ndcg=10, k_recall=20),
             "bm25_okapi": binary_ranking_metrics(score_bm25(unseen_docs, jd), unseen_cats, jc, n_rel, k_ndcg=10, k_recall=20),
@@ -687,7 +651,7 @@ def main():
             k: round(float(np.mean([r[m][k] for r in u_runs])), 4)
             for k in ("ndcg_at_10", "p_at_10", "recall_at_20")
         }
-        for m in ("triadrank_weighted", "triadrank_legacy", "tfidf_1_2gram", "tfidf_unigram", "bm25_okapi")
+        for m in ("triadrank_weighted", "triadrank_legacy", "triadrank_coverage", "tfidf_1_2gram", "tfidf_unigram", "bm25_okapi")
     }
     print("  UNSEEN 249-PDF pool (10 queries, 24-way retrieval):")
     print(" ", json.dumps(unseen_summary, indent=2))

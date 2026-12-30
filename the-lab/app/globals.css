@@ -450,3 +450,56 @@
 body.scroll-locked {
   overflow: hidden;
 }
+
+/* ─── Native Upload Progress Bar ─────────────────────────── */
+progress.upload-progress {
+  appearance: none;
+  border: 1px solid #111111;
+  background: #eeeeee;
+  height: 10px;
+  width: 100%;
+  overflow: clip;
+  container-type: inline-size;
+  --progress-bar-fill: #0000ff;
+  --progress-bar-indeterminate-size: 32%;
+  --progress-bar-indeterminate-animation-duration: 1.4s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.upload-progress {
+    --progress-bar-indeterminate-animation-duration: 8s;
+  }
+}
+
+progress.upload-progress:indeterminate {
+  --progress-bar-animation: progress-bar-indeterminate var(--progress-bar-indeterminate-animation-duration) infinite linear;
+}
+
+progress.upload-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.upload-progress::-webkit-progress-value {
+  background: var(--progress-bar-fill);
+  transition: inline-size 0.2s linear;
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+progress.upload-progress::-moz-progress-bar {
+  background: var(--progress-bar-fill);
+  transition: inline-size 0.2s linear;
+  animation: var(--progress-bar-animation, revert-rule);
+}
+
+@keyframes progress-bar-indeterminate {
+  from, to {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+  }
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100cqi;
+  }
+}

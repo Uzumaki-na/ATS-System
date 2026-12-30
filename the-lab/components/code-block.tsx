@@ -22,7 +22,7 @@ export default function CodeBlock({ code, filename }: CodeBlockProps) {
   }, [code]);
 
   return (
-    <div className="group relative my-6 overflow-hidden" style={{ background: '#111111' }}>
+    <div className="group relative my-6 w-full min-w-0 max-w-full overflow-hidden" style={{ background: '#111111' }}>
       {/* Header bar */}
       <div
         className="flex items-center justify-between px-4 py-2"
@@ -42,8 +42,10 @@ export default function CodeBlock({ code, filename }: CodeBlockProps) {
           )}
         </div>
         <button
+          type="button"
           onClick={handleCopy}
-          className="cursor-pointer px-2 py-0.5 text-xs opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+          aria-label={copied ? "Code copied" : "Copy code snippet"}
+          className="cursor-pointer px-2 py-0.5 text-xs opacity-100 transition-opacity duration-150 focus:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
           style={{
             color: '#ccc',
             fontFamily: 'var(--font-mono)',

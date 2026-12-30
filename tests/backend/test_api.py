@@ -259,8 +259,8 @@ class TestRankRequestSchema:
             )
         assert response.status_code == 422
 
-    def test_empty_candidates_list_returns_422_or_200(self):
-        """Empty candidates list may return 422, 503, or 200 (if pipeline initialized)."""
+    def test_empty_candidates_list_returns_422(self):
+        """Requests must contain at least one candidate."""
         from api.main import app
 
         with TestClient(app) as client:
@@ -272,9 +272,7 @@ class TestRankRequestSchema:
                     "candidates": [],
                 },
             )
-        # 422 (Pydantic — if list validation fails), 503 (no pipeline),
-        # or 200 (pipeline returns empty results)
-        assert response.status_code in (422, 503, 200)
+        assert response.status_code == 422
 
     def test_rank_with_pipeline_returns_ranked_results(self, sample_resumes, sample_job_description):
         """With pipeline initialized, /rank returns ranked CandidateOutput list."""
@@ -337,50 +335,37 @@ class TestConcurrentRank:
     race conditions in the global pipeline singleton.
     """
 
-    def test_concurrent_rank_requests(self, sample_resumes, sample_job_description):
-        """10 concurrent rank calls all return 200 and valid results."""
-        from concurrent.futures import ThreadPoolExecutor, as_completed
-        from api.main import app
-        import api.main as api_module
-        from pipeline.inference import TriadRankPipeline
-        from config import config
+    def test_concurrent_rank_requests(self, sample_resumes, sample_job_description, real_pipeline, monkeypatch):
+        """Concurrent requests share one trained model instance, as in production."""
+        from concurrent.futures import ThreadPoolExecutor
+        import api.main as api
 
-        pipe = TriadRankPipeline(
-            model1_path=config["models"]["cross_encoder"]["save_path"],
-            model2_path=config["models"]["category_encoder"]["save_path"],
-            device="cpu",
-        )
-        api_module.pipeline = pipe
-
-        candidates = [
-            {"id": f"c{i}", "text": t}
-            for i, t in enumerate(sample_resumes)
-        ]
+        monkeypatch.setattr(api, "pipeline", real_pipeline)
+        candidates = [{"id": f"c{i}", "text": t} for i, t in enumerate(sample_resumes)]
         payload = {
             "job_description": sample_job_description,
             "job_category": "INFORMATION-TECHNOLOGY",
             "candidates": candidates,
         }
 
-        def _rank():
-            with TestClient(app) as client:
-                return client.post("/rank", json=payload)
-
-        try:
-            with ThreadPoolExecutor(max_workers=10) as pool:
-                futures = [pool.submit(_rank) for _ in range(10)]
-                results = [f.result() for f in as_completed(futures)]
-
-            assert len(results) == 10
-            for r in results:
-                assert r.status_code == 200, (
-                    f"Concurrent rank returned {r.status_code}: {r.text[:200]}"
-                )
-                data = r.json()
-                assert "results" in data
+        def rank(limit):
+            # Using a context manager here would initialize ten separate lifespans.
+            client = TestClient(api.app)
+            try:
+                response = client.post("/rank", json={**payload, "top_k": limit})
+                assert response.status_code == 200, response.text[:200]
+                data = response.json()
                 assert data["total_candidates"] == len(sample_resumes)
-        finally:
-            api_module.pipeline = None
+                assert len(data["results"]) == min(limit, len(sample_resumes))
+                return [(r["candidate_id"], r["final_score"]) for r in data["results"]]
+            finally:
+                client.close()
+
+        limits = [len(candidates), 1, 2, 0, 1] * 2
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            results = list(pool.map(rank, limits))
+        for limit, rows in zip(limits, results):
+            assert rows == results[0][:limit]
 
 
 # ── B-I15: Pipeline latency benchmark ────────────────────────────────

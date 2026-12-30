@@ -22,6 +22,7 @@ from sklearn.metrics.pairwise import cosine_similarity
 import numpy as np
 from config import config
 from models.skill_trie import SkillTrie
+from pipeline.scoring import jaccard, keywords, skill_set
 
 logger = logging.getLogger(__name__)
 
@@ -561,68 +562,37 @@ class ResumeExtractor:
         """
         current_year = reference_year if reference_year is not None else datetime.now().year
         years_total = 0.0
+        duration = r"(?<![\d.])(\d{1,2}(?:\.\d+)?)\+?\s*(?:years?|yrs?)\b"
         years_patterns = [
-            r'(\d+)\+?\s*(?:years?|yrs?)\s+(?:of\s+)?experience',
-            r'experience\s+(?:of\s+)?(\d+)\+?\s*(?:years?|yrs?)',
-            r'(?:over|>)\s*(\d+)\+?\s*(?:years?|yrs?)',
-            r'(\d+)\+?\s*(?:years?|yrs?)\s+(?:in|with|of)',
+            duration + r"\s+(?:of\s+)?experience",
+            r"experience\s+(?:of\s+)?" + duration,
+            r"(?:over|>)\s*" + duration,
+            duration + r"\s+(?:in|with|of)\b",
         ]
         for pattern in years_patterns:
-            for m in re.finditer(pattern, text, re.IGNORECASE):
-                val = float(m.group(1))
-                years_total = max(years_total, val)
+            for match in re.finditer(pattern, text, re.IGNORECASE):
+                years_total = max(years_total, float(match.group(1)))
 
-        # Date range patterns — compute years from work history spans.
-        # Use two strategies: month-inclusive (preferred) then simple year-only.
-        # Track matched positions to avoid double-counting.
-        date_ranges_found = []
-        matched_spans = []  # (start, end) char positions already counted
-
-        def _span_overlaps(s, e, existing):
-            return any(not (e <= es or s >= ee) for es, ee in existing)
-
-        # Strategy 1: "Jun 2019 – Present" or "June 2019 - Present"
-        month_range_pat = (
-            r'(\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*'
-            r'(?:\s+\d{4})?)\s*[-–—to]+\s*'
-            r'(present|current|now|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*(?:\s+\d{4})?\b)'
+        # Merge overlapping spans so concurrent roles and repeated timeline
+        # entries do not inflate the estimate. Headings alone supply no dates.
+        month = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?"
+        pattern = (
+            r"\b(\d{4})\s*(?:[-–—]|\bto\b)\s*"
+            rf"(?:{month}\s+)?(\d{{4}}|present|current|now)\b"
         )
-        for m in re.finditer(month_range_pat, text, re.IGNORECASE):
-            start_str, end_str = m.group(1), m.group(2)
-            if _span_overlaps(m.start(), m.end(), matched_spans):
-                continue
-            is_present = end_str.lower() in ('present', 'current', 'now')
-            start_parts = re.findall(r'\b(\d{4})\b', start_str)
-            end_parts = re.findall(r'\b(\d{4})\b', end_str) if not is_present else []
-            if start_parts:
-                start_year = int(start_parts[0])
-                end_year = current_year if is_present else (int(end_parts[0]) if end_parts else start_year + 1)
-                date_ranges_found.append(max(1, end_year - start_year))
-                matched_spans.append((m.start(), m.end()))
+        intervals = []
+        for match in re.finditer(pattern, text, re.IGNORECASE):
+            start = int(match.group(1))
+            end = int(match.group(2)) if match.group(2).isdigit() else current_year
+            if 1900 <= start <= end <= current_year:
+                intervals.append((start, end))
 
-        # Strategy 2: "2018 - 2023" (only if not already counted)
-        for m in re.finditer(r'(\b\d{4})\s*[-–—to]+\s*(\d{4}|present|current|now)', text, re.IGNORECASE):
-            if _span_overlaps(m.start(), m.end(), matched_spans):
-                continue
-            start_str, end_str = m.group(1), m.group(2)
-            is_present = end_str.lower() in ('present', 'current', 'now')
-            start_year = int(start_str)
-            end_year = current_year if is_present else int(end_str)
-            date_ranges_found.append(max(1, end_year - start_year))
-            matched_spans.append((m.start(), m.end()))
-
-        if date_ranges_found:
-            years_total = max(years_total, sum(date_ranges_found))
-
-        # Also try to infer from number of positions listed
-        if years_total == 0:
-            position_markers = len(re.findall(
-                r'\b(?:experience|employment|work history|professional)\b',
-                text, re.IGNORECASE
-            ))
-            if position_markers >= 2:
-                years_total = max(1.0, position_markers * 1.5)
-
+        covered = 0
+        previous_end = 0
+        for start, end in sorted(intervals):
+            covered += max(0, end - max(start, previous_end))
+            previous_end = max(previous_end, end)
+        years_total = max(years_total, covered)
         if years_total > 0:
             result['experience_years'] = years_total
     
@@ -657,6 +627,42 @@ class ResumeExtractor:
     def extract_skills_list(self, text: str) -> List[str]:
         """Extract all skills as a flat, deduplicated list (categorized + NER)."""
         return merge_extracted_skills(self.extract(text))
+
+    def get_skill_aliases(self, skill: str) -> List[str]:
+        """Return known aliases from the loaded SkillTrie (empty if unavailable)."""
+        if self._skill_trie is not None:
+            return self._skill_trie.get_aliases(skill)
+        return []
+
+    def extract_skill_spans(self, text: str) -> List[Dict[str, Any]]:
+        """Extract skill occurrences with exact Unicode code-point offsets into ``text``."""
+        if not text:
+            return []
+        if self.skill_extractor_mode == "trie" and self._skill_trie is not None:
+            return self._skill_trie.match_with_spans(text)
+
+        spans: List[Dict[str, Any]] = []
+        seen: set = set()
+        for category, patterns in self.skill_patterns.items():
+            for pattern in patterns:
+                for m in re.finditer(pattern, text, re.IGNORECASE):
+                    start, end = m.start(), m.end()
+                    matched = m.group(0)
+                    canonical = matched.lower()
+                    key = (canonical, start, end)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    spans.append({
+                        "skill": canonical,
+                        "category": category,
+                        "match": matched,
+                        "alias": matched.lower(),
+                        "start": start,
+                        "end": end,
+                    })
+        spans.sort(key=lambda item: (item["start"], -(item["end"] - item["start"])))
+        return spans
     
     def get_skill_overlap(
         self,
@@ -673,16 +679,7 @@ class ResumeExtractor:
         Returns:
             Jaccard similarity score (0-1)
         """
-        resume_set = set(skill.lower() for skill in resume_skills)
-        job_set = set(skill.lower() for skill in job_skills)
-        
-        intersection = len(resume_set & job_set)
-        union = len(resume_set | job_set)
-        
-        if union == 0:
-            return 0.0
-        
-        return intersection / union
+        return jaccard(skill_set(resume_skills), skill_set(job_skills))
 
 
 class HardNegativeMiner:
@@ -728,28 +725,15 @@ class HardNegativeMiner:
         Returns:
             Dictionary with overlap metrics
         """
-        # Extract keywords (simple approach)
-        words1 = set(re.findall(r'\b[a-zA-Z]{3,}\b', text1.lower()))
-        words2 = set(re.findall(r'\b[a-zA-Z]{3,}\b', text2.lower()))
-        
-        # Remove common stopwords
-        stopwords = {'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 
-                     'can', 'had', 'her', 'was', 'one', 'our', 'out', 'has',
-                     'have', 'been', 'were', 'they', 'their', 'with', 'this'}
-        words1 -= stopwords
-        words2 -= stopwords
-        
-        # Calculate overlaps
+        words1, words2 = keywords(text1), keywords(text2)
         intersection = words1 & words2
-        union = words1 | words2
-        
-        jaccard = len(intersection) / len(union) if union else 0
+        score = jaccard(words1, words2)
         precision = len(intersection) / len(words1) if words1 else 0
         recall = len(intersection) / len(words2) if words2 else 0
         f1 = 2 * precision * recall / (precision + recall) if (precision + recall) else 0
         
         return {
-            'jaccard': jaccard,
+            'jaccard': score,
             'precision': precision,
             'recall': recall,
             'f1': f1,

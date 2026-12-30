@@ -1,20 +1,34 @@
 import type { NextConfig } from "next";
 
-// Server-side only: the real backend URL never reaches the browser.
-//   Dev on host:  unset  → http://localhost:8000 (Docker-published port)
-//   In compose:   BACKEND_URL=http://triadrank-ats:8000 (service DNS)
-const BACKEND_URL = process.env.BACKEND_URL || "http://localhost:8000";
+// /api/* is served by the streaming App Router Route Handler at
+// app/api/[...path]/route.ts (replaces rewrites() which truncated
+// multipart PDF uploads above ~10 MiB in Next 16).
+// BACKEND_URL is read server-side only and never ships to the browser.
+// NEXT_PUBLIC_UPLOAD_ORIGIN (optional) enables direct HTTPS uploads for
+// /rank/pdf on Vercel to avoid the 4.5 MB Function payload limit.
+// NEXT_PUBLIC_VERCEL_PLATFORM exposes only a non-secret boolean flag so
+// the client enforces safe fallback limits on Vercel when direct upload
+// is not configured.
+// NEXT_DIST_DIR allows isolated verification builds without disturbing a
+// running dev server's .next directory.
+function resolveDistDir(raw?: string): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.includes("..") || trimmed.startsWith("/") || trimmed.startsWith("\\") || /^[A-Za-z]:/.test(trimmed)) {
+    return undefined;
+  }
+  return trimmed;
+}
+
+const distDir = resolveDistDir(process.env.NEXT_DIST_DIR);
 
 const nextConfig: NextConfig = {
+  ...(distDir ? { distDir } : {}),
+  env: {
+    NEXT_PUBLIC_VERCEL_PLATFORM: process.env.VERCEL === "1" ? "1" : "0",
+  },
   turbopack: {
     root: process.cwd(),
-  },
-  // Proxy same-origin /api/* to the backend so the browser never needs CORS
-  // and never sees the backend's real origin.
-  async rewrites() {
-    return [
-      { source: "/api/:path*", destination: `${BACKEND_URL}/:path*` },
-    ];
   },
 };
 

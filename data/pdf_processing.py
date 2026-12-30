@@ -6,7 +6,7 @@ Handles extraction of text from PDF resumes for real-world ATS scenarios.
 import os
 import json
 import warnings
-from typing import Dict, List, Optional, Tuple, Any
+from typing import BinaryIO, Dict, List, Optional, Tuple, Any, Union
 from pathlib import Path
 from dataclasses import dataclass
 import hashlib
@@ -98,7 +98,7 @@ class PDFTextExtractor:
             except Exception as e:
                 print(f"Warning: Could not save PDF cache: {e}")
     
-    def extract_with_pdfplumber(self, pdf_path: str) -> str:
+    def extract_with_pdfplumber(self, pdf_path: Union[str, BinaryIO]) -> str:
         """
         Extract text using pdfplumber (better for structured layouts).
         
@@ -131,10 +131,11 @@ class PDFTextExtractor:
             return '\n'.join(text_parts)
             
         except Exception as e:
-            print(f"Error with pdfplumber: {e}")
+            if isinstance(pdf_path, str):
+                print(f"Error with pdfplumber: {e}")
             return ""
     
-    def extract_with_pypdf(self, pdf_path: str) -> str:
+    def extract_with_pypdf(self, pdf_path: Union[str, BinaryIO]) -> str:
         """
         Extract text using pypdf (simple and reliable).
         
@@ -158,7 +159,8 @@ class PDFTextExtractor:
             return '\n'.join(text_parts)
             
         except Exception as e:
-            print(f"Error with pypdf: {e}")
+            if isinstance(pdf_path, str):
+                print(f"Error with pypdf: {e}")
             return ""
     
     def _format_table(self, table: List[List[str]]) -> str:
@@ -197,23 +199,8 @@ class PDFTextExtractor:
             if file_hash in self.cache:
                 return self.cache[file_hash]
         
-        # Extract text
-        extracted_text = ""
-        
-        # Try extraction methods in order of preference
-        if self.config.extraction_method == "auto" or self.config.extraction_method == "pdfplumber":
-            if PDF_LIBS_AVAILABLE.get('pdfplumber', False):
-                extracted_text = self.extract_with_pdfplumber(pdf_path)
-        
-        # Fallback to pypdf if pdfplumber failed or not available
-        if not extracted_text:
-            if PDF_LIBS_AVAILABLE.get('pypdf', False):
-                extracted_text = self.extract_with_pypdf(pdf_path)
-            elif self.config.extraction_method == "pdfplumber":
-                # If pdfplumber was requested but not available, try pypdf
-                if PDF_LIBS_AVAILABLE.get('pypdf', False):
-                    extracted_text = self.extract_with_pypdf(pdf_path)
-        
+        extracted_text = self._read_pdf(pdf_path)
+
         # Validate extraction
         if len(extracted_text.strip()) < self.config.min_text_length:
             print(f"Warning: Low text extraction for {pdf_path}: {len(extracted_text)} chars")
@@ -226,6 +213,137 @@ class PDFTextExtractor:
         
         return extracted_text
     
+    def extract_stream(self, stream: BinaryIO) -> str:
+        """Read a seekable upload directly. Never cache or take ownership of it."""
+        stream.seek(0)
+        return self._read_pdf(stream)
+
+    def _read_pdf(self, source: Union[str, BinaryIO]) -> str:
+        if self.config.extraction_method in ("auto", "pdfplumber") and PDF_LIBS_AVAILABLE.get("pdfplumber"):
+            text = self.extract_with_pdfplumber(source)
+            if text:
+                return text
+        if PDF_LIBS_AVAILABLE.get("pypdf"):
+            if hasattr(source, "seek"):
+                source.seek(0)
+            return self.extract_with_pypdf(source)
+        return ""
+
+    def extract_text_and_pages_with_pdfplumber(
+        self, pdf_path: Union[str, BinaryIO]
+    ) -> Tuple[str, List[Dict[str, Any]]]:
+        """Extract both joined text and 1-indexed per-page text in a single pdfplumber pass."""
+        try:
+            import pdfplumber
+
+            text_parts: List[str] = []
+            pages: List[Dict[str, Any]] = []
+            with pdfplumber.open(pdf_path) as pdf:
+                for page_num, page in enumerate(pdf.pages, 1):
+                    raw_page_text = page.extract_text(x_tolerance=2, y_tolerance=2)
+                    if raw_page_text:
+                        text_parts.append(raw_page_text)
+                    page_text = raw_page_text or ""
+                    if self.config.extract_images:
+                        tables = page.extract_tables()
+                        extra = [self._format_table(t) for t in tables if t]
+                        if extra:
+                            text_parts.extend(extra)
+                            page_text = "\n".join(filter(None, [page_text, *extra]))
+                    if page_text.strip():
+                        pages.append({"page": page_num, "text": page_text})
+            return "\n".join(text_parts), pages
+        except Exception as e:
+            if isinstance(pdf_path, str):
+                print(f"Error with pdfplumber: {e}")
+            return "", []
+
+    def extract_text_and_pages_with_pypdf(
+        self, pdf_path: Union[str, BinaryIO]
+    ) -> Tuple[str, List[Dict[str, Any]]]:
+        """Extract both joined text and 1-indexed per-page text in a single pypdf pass."""
+        try:
+            from pypdf import PdfReader
+
+            text_parts: List[str] = []
+            pages: List[Dict[str, Any]] = []
+            reader = PdfReader(pdf_path)
+            for page_num, page in enumerate(reader.pages, 1):
+                raw_page_text = page.extract_text()
+                if raw_page_text:
+                    text_parts.append(raw_page_text)
+                if raw_page_text and raw_page_text.strip():
+                    pages.append({"page": page_num, "text": raw_page_text})
+            return "\n".join(text_parts), pages
+        except Exception as e:
+            if isinstance(pdf_path, str):
+                print(f"Error with pypdf: {e}")
+            return "", []
+
+    def extract_text_and_pages_stream(self, stream: BinaryIO) -> Tuple[str, List[Dict[str, Any]]]:
+        """Single-pass extraction of full text and per-page text from a seekable upload stream."""
+        stream.seek(0)
+        return self._read_pdf_text_and_pages(stream)
+
+    def extract_text_and_pages(self, pdf_path: str) -> Tuple[str, List[Dict[str, Any]]]:
+        """Single-pass extraction of full text and per-page text from a file path without caching."""
+        if not os.path.exists(pdf_path):
+            return "", []
+        return self._read_pdf_text_and_pages(pdf_path)
+
+    def _read_pdf_text_and_pages(self, source: Union[str, BinaryIO]) -> Tuple[str, List[Dict[str, Any]]]:
+        """Match _read_pdf fallback order while parsing the PDF only once per library."""
+        if self.config.extraction_method in ("auto", "pdfplumber") and PDF_LIBS_AVAILABLE.get("pdfplumber"):
+            text, pages = self.extract_text_and_pages_with_pdfplumber(source)
+            if text:
+                # Preserve legacy extract_pages fallback edge case where text was non-empty
+                # whitespace only so callers still see equivalent fallback behavior.
+                if pages or not text.strip():
+                    return text, pages
+                if PDF_LIBS_AVAILABLE.get("pypdf"):
+                    if hasattr(source, "seek"):
+                        source.seek(0)
+                    _, pypdf_pages = self.extract_text_and_pages_with_pypdf(source)
+                    return text, pypdf_pages
+                return text, pages
+        if PDF_LIBS_AVAILABLE.get("pypdf"):
+            if hasattr(source, "seek"):
+                source.seek(0)
+            return self.extract_text_and_pages_with_pypdf(source)
+        return "", []
+
+    def extract_pages_with_pdfplumber(self, pdf_path: Union[str, BinaryIO]) -> List[Dict[str, Any]]:
+        """Extract 1-indexed per-page text using pdfplumber."""
+        _, pages = self.extract_text_and_pages_with_pdfplumber(pdf_path)
+        return pages
+
+    def extract_pages_with_pypdf(self, pdf_path: Union[str, BinaryIO]) -> List[Dict[str, Any]]:
+        """Extract 1-indexed per-page text using pypdf."""
+        _, pages = self.extract_text_and_pages_with_pypdf(pdf_path)
+        return pages
+
+    def extract_pages_stream(self, stream: BinaryIO) -> List[Dict[str, Any]]:
+        """Extract 1-indexed per-page text from a seekable upload without caching or closing."""
+        stream.seek(0)
+        return self._read_pdf_pages(stream)
+
+    def extract_pages(self, pdf_path: str) -> List[Dict[str, Any]]:
+        """Extract 1-indexed per-page text from a PDF file path without caching."""
+        if not os.path.exists(pdf_path):
+            return []
+        return self._read_pdf_pages(pdf_path)
+
+    def _read_pdf_pages(self, source: Union[str, BinaryIO]) -> List[Dict[str, Any]]:
+        if self.config.extraction_method in ("auto", "pdfplumber") and PDF_LIBS_AVAILABLE.get("pdfplumber"):
+            pages = self.extract_pages_with_pdfplumber(source)
+            if pages:
+                return pages
+        if PDF_LIBS_AVAILABLE.get("pypdf"):
+            if hasattr(source, "seek"):
+                source.seek(0)
+            return self.extract_pages_with_pypdf(source)
+        return []
+
     def extract_batch(
         self, 
         pdf_paths: List[str], 

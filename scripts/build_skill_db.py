@@ -1,34 +1,122 @@
-"""
-Build skill database JSON from SkillNer SKILL_DB + curated aliases.
+"""Build or verify the private skill database JSON for Tier-3 SkillTrie extraction.
 
-Usage: .venv/Scripts/python scripts/build_skill_db.py
-Output: data/skill_db.json (~32K skills + aliases)
+Replaces the legacy undeclared ``skillNer`` runtime import with an explicit,
+digest-verified private input workflow. The full ~31K skill dictionary is
+private/gitignored and MUST NOT be published in git or public container images.
+
+Provisioning modes:
+  1. Explicit digest-verified private input (recommended):
+       python scripts/build_skill_db.py \
+         --input-json /secure/path/skillner_export.json \
+         --expected-sha256 <64-hex-sha256> \
+         --out data/skill_db.json
+
+  2. Verify an already-provisioned private data/skill_db.json:
+       python scripts/build_skill_db.py \
+         --verify-only \
+         --out data/skill_db.json \
+         --expected-sha256 <64-hex-sha256>
+
+  3. Explicit opt-in legacy mode when skillNer is installed locally:
+       python scripts/build_skill_db.py --from-installed-skillner
+
+  4. Minimal curated-only fixture (non-production smoke/dev ONLY; refuses to
+     overwrite default data/skill_db.json unless explicitly allowed):
+       python scripts/build_skill_db.py --curated-only --out /tmp/curated_skills.json
 """
 
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import hashlib
 import json
-import os
+from pathlib import Path
 import sys
-from collections import defaultdict
+from typing import Any, Dict, List, Mapping, Optional
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "data" / "skill_db.json"
+
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 
-def extract_skillner_db() -> list:
-    """Extract all skills from SkillNer's SKILL_DB."""
-    from skillNer.general_params import SKILL_DB
+def _is_sha256_hex(value: Optional[str]) -> bool:
+    if not isinstance(value, str) or len(value) != 64:
+        return False
+    return all(ch in "0123456789abcdef" for ch in value.lower())
 
-    skills = []
+
+def compute_sha256(path: Path, chunk_size: int = 1024 * 1024) -> str:
+    """Compute raw SHA-256 hex digest of a file."""
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(chunk_size)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def compute_sha256_lf_normalized(path: Path, chunk_size: int = 1024 * 1024) -> str:
+    """Compute LF-normalized SHA-256 hex digest for portable JSON verification."""
+    digest = hashlib.sha256()
+    pending_cr = False
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(chunk_size)
+            if not chunk:
+                break
+            if pending_cr:
+                chunk = b"\r" + chunk
+                pending_cr = False
+            if chunk.endswith(b"\r"):
+                pending_cr = True
+                chunk = chunk[:-1]
+            digest.update(chunk.replace(b"\r\n", b"\n"))
+    if pending_cr:
+        digest.update(b"\r")
+    return digest.hexdigest()
+
+
+def verify_file_digest(path: Path, expected_sha256: str, mode: str = "raw") -> str:
+    """Verify a file matches expected lowercase/uppercase 64-char SHA-256."""
+    if not _is_sha256_hex(expected_sha256):
+        raise ValueError(
+            f"Invalid --expected-sha256 (must be 64-char hex digest, got length {len(expected_sha256 or '')})."
+        )
+    if not path.is_file():
+        raise FileNotFoundError(f"Required input file not found: {path}")
+    if mode == "lf_normalized":
+        actual = compute_sha256_lf_normalized(path)
+    elif mode == "raw":
+        actual = compute_sha256(path)
+    else:
+        raise ValueError(f"Unsupported sha256 mode: {mode!r} (expected 'raw' or 'lf_normalized').")
+    if actual != expected_sha256.lower():
+        raise ValueError(
+            f"SHA-256 mismatch for {path.name} (mode={mode}): "
+            f"expected {expected_sha256.lower()}, actual {actual}."
+        )
+    return actual
+
+
+def _normalize_skillner_mapping(raw_db: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """Convert SkillNer SKILL_DB mapping ({id: {skill_name, skill_type, ...}}) to skill list."""
+    skills: List[Dict[str, Any]] = []
     seen_names = set()
 
-    for skill_id, entry in SKILL_DB.items():
-        name = entry.get("skill_name", "").strip()
+    for _skill_id, entry in raw_db.items():
+        if not isinstance(entry, dict):
+            continue
+        name = str(entry.get("skill_name", "")).strip()
         if not name or name.lower() in seen_names:
             continue
         seen_names.add(name.lower())
 
         skill_type = entry.get("skill_type", "Hard Skill")
-
-        # Map SkillNer types to our categories
         if skill_type == "Soft Skill":
             category = "soft_skill"
         elif "cert" in name.lower() or skill_type == "Certification":
@@ -36,9 +124,8 @@ def extract_skillner_db() -> list:
         else:
             category = "hard_skill"
 
-        # Build aliases: the skill name itself + any high_surface_form if available
         aliases = [name.lower()]
-        hsf = entry.get("high_surface_form", "")
+        hsf = str(entry.get("high_surface_form", "") or "").strip()
         if hsf and hsf.lower() not in aliases:
             aliases.append(hsf.lower())
 
@@ -51,10 +138,60 @@ def extract_skillner_db() -> list:
     return skills
 
 
-def add_curated_skills() -> list:
-    """Hand-curated technical skills and abbreviations SkillNer misses."""
+def _load_private_input_skills(input_path: Path, expected_sha256: str, sha256_mode: str = "raw") -> tuple[List[Dict[str, Any]], str]:
+    """Load and validate an explicit digest-verified private skill JSON input."""
+    verified_digest = verify_file_digest(input_path, expected_sha256, mode=sha256_mode)
+    raw = json.loads(input_path.read_text(encoding="utf-8"))
+
+    if isinstance(raw, dict) and isinstance(raw.get("skills"), list):
+        parsed: List[Dict[str, Any]] = []
+        for idx, item in enumerate(raw["skills"]):
+            if not isinstance(item, dict) or not str(item.get("name") or "").strip():
+                raise ValueError(f"Malformed skill entry at index {idx} in {input_path.name}.")
+            name = str(item["name"]).strip()
+            category = str(item.get("category") or "hard_skill").strip() or "hard_skill"
+            raw_aliases = item.get("aliases")
+            if raw_aliases is None:
+                aliases = [name.lower()]
+            elif isinstance(raw_aliases, list) and all(isinstance(a, str) for a in raw_aliases):
+                aliases = [a.lower().strip() for a in raw_aliases if a.strip()] or [name.lower()]
+            else:
+                raise ValueError(f"Malformed aliases for skill {name!r} in {input_path.name}.")
+            parsed.append({"name": name, "category": category, "aliases": aliases})
+        return parsed, verified_digest
+
+    if isinstance(raw, dict):
+        parsed = _normalize_skillner_mapping(raw)
+        if not parsed:
+            raise ValueError(
+                f"Private input {input_path.name} contained no valid SkillNer or {{'skills': [...]}} entries."
+            )
+        return parsed, verified_digest
+
+    raise ValueError(
+        f"Unsupported private input schema in {input_path.name}: expected JSON object "
+        "({'skills': [...]} or SkillNer SKILL_DB mapping)."
+    )
+
+
+def extract_skillner_db() -> List[Dict[str, Any]]:
+    """Extract all skills from an explicitly installed optional SkillNer package."""
+    try:
+        from skillNer.general_params import SKILL_DB
+    except ImportError as exc:
+        raise RuntimeError(
+            "Optional package 'skillNer' is not installed and is not declared in runtime "
+            "requirements. Provision a private digest-verified input with --input-json "
+            "and --expected-sha256 (see docs/phase5/deployment.md)."
+        ) from exc
+
+    return _normalize_skillner_mapping(SKILL_DB)
+
+
+def add_curated_skills() -> List[Dict[str, Any]]:
+    """Hand-curated technical skills and abbreviations supplementing private SkillNer DB."""
     return [
-        # ── Programming Languages (with abbreviations) ──
+        # Programming Languages (with abbreviations)
         {"name": "Python", "category": "programming_language", "aliases": ["python", "python3", "py", "python programming"]},
         {"name": "JavaScript", "category": "programming_language", "aliases": ["javascript", "js", "ecmascript", "es6", "es2015"]},
         {"name": "TypeScript", "category": "programming_language", "aliases": ["typescript", "ts"]},
@@ -67,7 +204,7 @@ def add_curated_skills() -> list:
         {"name": "Swift", "category": "programming_language", "aliases": ["swift"]},
         {"name": "Dart", "category": "programming_language", "aliases": ["dart", "flutter"]},
 
-        # ── ML / Data Science ──
+        # ML / Data Science
         {"name": "Machine Learning", "category": "ml_ds", "aliases": ["machine learning", "ml"]},
         {"name": "Deep Learning", "category": "ml_ds", "aliases": ["deep learning", "dl"]},
         {"name": "Natural Language Processing", "category": "ml_ds", "aliases": ["natural language processing", "nlp"]},
@@ -83,7 +220,7 @@ def add_curated_skills() -> list:
         {"name": "Recommender Systems", "category": "ml_ds", "aliases": ["recommender systems", "recommender system", "recsys"]},
         {"name": "Time Series", "category": "ml_ds", "aliases": ["time series", "time series analysis", "time series forecasting"]},
 
-        # ── Cloud / DevOps ──
+        # Cloud / DevOps
         {"name": "Kubernetes", "category": "devops", "aliases": ["kubernetes", "k8s", "kube"]},
         {"name": "Docker", "category": "devops", "aliases": ["docker"]},
         {"name": "Terraform", "category": "devops", "aliases": ["terraform"]},
@@ -102,7 +239,7 @@ def add_curated_skills() -> list:
         {"name": "DevOps", "category": "devops", "aliases": ["devops"]},
         {"name": "CI/CD", "category": "devops", "aliases": ["ci/cd", "ci cd", "continuous integration", "continuous deployment", "continuous delivery"]},
 
-        # ── Web / Full-Stack ──
+        # Web / Full-Stack
         {"name": "Node.js", "category": "framework", "aliases": ["node.js", "nodejs", "node", "node js"]},
         {"name": "React", "category": "framework", "aliases": ["react", "react.js", "reactjs", "react js"]},
         {"name": "Angular", "category": "framework", "aliases": ["angular", "angular.js", "angularjs", "angular 2+"]},
@@ -118,7 +255,7 @@ def add_curated_skills() -> list:
         {"name": "REST API", "category": "tool", "aliases": ["rest api", "restful api", "restful", "rest apis"]},
         {"name": "gRPC", "category": "tool", "aliases": ["grpc", "g rpc"]},
 
-        # ── Databases ──
+        # Databases
         {"name": "SQL", "category": "database", "aliases": ["sql"]},
         {"name": "NoSQL", "category": "database", "aliases": ["nosql", "no sql"]},
         {"name": "PostgreSQL", "category": "database", "aliases": ["postgresql", "postgres", "psql"]},
@@ -130,12 +267,12 @@ def add_curated_skills() -> list:
         {"name": "Redshift", "category": "database", "aliases": ["redshift", "amazon redshift"]},
         {"name": "Databricks", "category": "database", "aliases": ["databricks"]},
 
-        # ── Tools ──
+        # Tools
         {"name": "Git", "category": "tool", "aliases": ["git", "git vcs"]},
         {"name": "Jupyter", "category": "tool", "aliases": ["jupyter", "jupyter notebook", "jupyter lab"]},
         {"name": "VS Code", "category": "tool", "aliases": ["vs code", "vscode", "visual studio code"]},
 
-        # ── Soft Skills ──
+        # Soft Skills
         {"name": "Problem Solving", "category": "soft_skill", "aliases": ["problem solving", "problem-solving"]},
         {"name": "Critical Thinking", "category": "soft_skill", "aliases": ["critical thinking", "critical-thinking"]},
         {"name": "Agile", "category": "soft_skill", "aliases": ["agile", "agile methodology"]},
@@ -148,10 +285,10 @@ def add_curated_skills() -> list:
     ]
 
 
-def deduplicate(skills: list) -> list:
-    """Remove duplicates: if two entries have the same alias, keep the first."""
+def deduplicate(skills: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Remove duplicate aliases across skill entries (first occurrence wins)."""
     seen_aliases = set()
-    deduped = []
+    deduped: List[Dict[str, Any]] = []
     for skill in skills:
         unique_aliases = []
         for alias in skill["aliases"]:
@@ -159,39 +296,171 @@ def deduplicate(skills: list) -> list:
                 seen_aliases.add(alias)
                 unique_aliases.append(alias)
         if unique_aliases:
-            skill["aliases"] = unique_aliases
-            deduped.append(skill)
+            deduped.append({**skill, "aliases": unique_aliases})
     return deduped
 
 
-if __name__ == "__main__":
-    print("Extracting SkillNer skills...")
-    skillner_skills = extract_skillner_db()
-    print(f"  Got {len(skillner_skills)} unique skills from SkillNer")
+def write_skill_db(
+    output_path: Path,
+    skills: List[Dict[str, Any]],
+    *,
+    provenance: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Atomically write LF-normalized skill DB JSON and return integrity metadata."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    payload: Dict[str, Any] = {"skills": skills}
+    if provenance is not None:
+        payload["provenance"] = provenance
+    tmp_path = output_path.with_suffix(output_path.suffix + ".tmp")
+    with tmp_path.open("w", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+    tmp_path.replace(output_path)
 
-    curated = add_curated_skills()
-    print(f"  Got {len(curated)} curated skills")
+    digest = compute_sha256(output_path)
+    alias_count = sum(len(s["aliases"]) for s in skills)
+    return {
+        "output": str(output_path),
+        "skill_count": len(skills),
+        "alias_count": alias_count,
+        "sha256": digest,
+        "size_bytes": int(output_path.stat().st_size),
+    }
 
-    combined = deduplicate(skillner_skills + curated)
-    print(f"  Combined: {len(combined)} unique skills after dedup")
 
-    # Stats
-    from collections import Counter
-    cats = Counter(s["category"] for s in combined)
-    print(f"\nCategory breakdown:")
-    for cat, count in cats.most_common():
-        print(f"  {cat}: {count}")
-
-    # Save
-    output_path = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        "data",
-        "skill_db.json",
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Build or verify TriadRank ATS skill_db.json from explicit private input."
     )
-    os.makedirs(os.path.dirname(output_path), exist_ok=True)
-    with open(output_path, "w", encoding="utf-8") as f:
-        json.dump({"skills": combined}, f, indent=2)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
+        "--input-json",
+        type=Path,
+        help="Path to private SkillNer or {'skills': [...]} JSON export (requires --expected-sha256).",
+    )
+    mode.add_argument(
+        "--verify-only",
+        action="store_true",
+        help="Verify SHA-256 of an existing skill_db.json (requires --expected-sha256).",
+    )
+    mode.add_argument(
+        "--from-installed-skillner",
+        action="store_true",
+        help="Legacy opt-in: extract from locally installed optional 'skillNer' package.",
+    )
+    mode.add_argument(
+        "--curated-only",
+        action="store_true",
+        help="Build minimal curated-only JSON for non-production smoke/dev tests only.",
+    )
 
-    print(f"\nSaved to {output_path}")
-    alias_count = sum(len(s["aliases"]) for s in combined)
-    print(f"Total aliases: {alias_count}")
+    parser.add_argument(
+        "--expected-sha256",
+        type=str,
+        default=None,
+        help="Expected 64-char hex SHA-256 digest of --input-json (or --out with --verify-only).",
+    )
+    parser.add_argument(
+        "--sha256-mode",
+        choices=("raw", "lf_normalized"),
+        default="raw",
+        help="Digest mode for --expected-sha256 verification (default: raw).",
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=DEFAULT_OUTPUT_PATH,
+        help=f"Output path (default: {DEFAULT_OUTPUT_PATH}).",
+    )
+    parser.add_argument(
+        "--allow-minimal-output",
+        action="store_true",
+        help="Allow --curated-only to write to the default data/skill_db.json path.",
+    )
+    args = parser.parse_args(argv)
+
+    if args.verify_only:
+        if not args.expected_sha256:
+            print("ERROR: --verify-only requires --expected-sha256.", file=sys.stderr)
+            return 2
+        try:
+            digest = verify_file_digest(args.out, args.expected_sha256, mode=args.sha256_mode)
+        except FileNotFoundError as exc:
+            print(f"ERROR (missing): {exc}", file=sys.stderr)
+            return 3
+        except ValueError as exc:
+            print(f"ERROR (integrity): {exc}", file=sys.stderr)
+            return 4
+        print(json.dumps({
+            "ok": True,
+            "mode": "verify_only",
+            "path": str(args.out),
+            "sha256": digest,
+            "sha256_mode": args.sha256_mode,
+        }, indent=2))
+        return 0
+
+    if args.input_json is not None:
+        if not args.expected_sha256:
+            print(
+                "ERROR: --input-json requires --expected-sha256 for digest-verified provisioning.",
+                file=sys.stderr,
+            )
+            return 2
+        try:
+            private_skills, input_digest = _load_private_input_skills(
+                args.input_json,
+                args.expected_sha256,
+                sha256_mode=args.sha256_mode,
+            )
+        except FileNotFoundError as exc:
+            print(f"ERROR (missing): {exc}", file=sys.stderr)
+            return 3
+        except ValueError as exc:
+            print(f"ERROR (integrity): {exc}", file=sys.stderr)
+            return 4
+        combined = deduplicate(private_skills + add_curated_skills())
+        provenance = {
+            "mode": "verified_private_input",
+            "input_sha256": input_digest,
+            "input_sha256_mode": args.sha256_mode,
+            "private_skill_count": len(private_skills),
+            "contains_private_data": True,
+        }
+    elif args.from_installed_skillner:
+        try:
+            skillner_skills = extract_skillner_db()
+        except RuntimeError as exc:
+            print(f"ERROR (missing dependency): {exc}", file=sys.stderr)
+            return 3
+        combined = deduplicate(skillner_skills + add_curated_skills())
+        provenance = {
+            "mode": "legacy_installed_skillner",
+            "private_skill_count": len(skillner_skills),
+            "contains_private_data": True,
+        }
+    else:
+        # --curated-only
+        if args.out.resolve() == DEFAULT_OUTPUT_PATH.resolve() and not args.allow_minimal_output:
+            print(
+                "ERROR: --curated-only produces a minimal non-production dictionary and refuses "
+                "to overwrite data/skill_db.json. Specify a different --out path (or pass "
+                "--allow-minimal-output intentionally for non-production testing).",
+                file=sys.stderr,
+            )
+            return 2
+        combined = deduplicate(add_curated_skills())
+        provenance = {
+            "mode": "curated_only_minimal",
+            "contains_private_data": False,
+        }
+
+    meta = write_skill_db(args.out, combined, provenance=provenance)
+    cats = Counter(s["category"] for s in combined)
+    meta["categories"] = dict(cats.most_common())
+    meta["provenance_mode"] = provenance["mode"]
+    print(json.dumps(meta, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

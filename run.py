@@ -12,7 +12,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from config import config
-from data.loaders import clean_resume_text, validate_category
+from data.loaders import clean_pdf_text, validate_category
 from data.pdf_processing import PDFProcessingConfig, PDFTextExtractor
 
 
@@ -24,7 +24,7 @@ class RunConfig:
     mode: str  # "local" | "api"
     api_url: str
     device: str
-    pipeline_top_k: int
+    pipeline_top_k: Optional[int]
     top_k: int
     min_chars: int
     output_format: str  # "csv" | "json"
@@ -190,7 +190,7 @@ def _extract_candidates(
             n_failed += 1
             continue
 
-        cleaned = clean_resume_text(raw_text)
+        cleaned = clean_pdf_text(raw_text)
         if not cleaned or len(cleaned) < min_chars:
             n_too_short += 1
             continue
@@ -227,13 +227,13 @@ def _rank_via_api(
     job_description: str,
     job_category: str,
     candidates: List[Dict[str, Any]],
-    pipeline_top_k: int,
+    top_k: int,
 ) -> List[Dict[str, Any]]:
     payload = {
         "job_description": job_description,
         "job_category": validate_category(job_category),
         "candidates": candidates,
-        "top_k": int(pipeline_top_k),
+        "top_k": top_k,
     }
     resp = _post_json(api_url, payload)
     return resp.get("results") or []
@@ -244,7 +244,8 @@ def _rank_locally(
     job_category: str,
     candidates: List[Dict[str, Any]],
     device: str,
-    pipeline_top_k: int,
+    pipeline_top_k: Optional[int],
+    top_k: int,
 ) -> List[Dict[str, Any]]:
     from pipeline.inference import TriadRankPipeline
 
@@ -257,7 +258,7 @@ def _rank_locally(
         model2_path=model2_path,
         model3_spacy_model=model3_spacy_model,
         device=device,
-        top_k=max(1, int(pipeline_top_k)),
+        retrieval_k=pipeline_top_k,
         category_penalty=config.get("penalties", {}).get("category_mismatch", 0.5),
     )
 
@@ -265,7 +266,7 @@ def _rank_locally(
         job_description=job_description,
         job_category=job_category,
         candidates=candidates,
-        top_k=int(pipeline_top_k),
+        top_k=top_k,
     )
 
     out: List[Dict[str, Any]] = []
@@ -274,6 +275,7 @@ def _rank_locally(
             {
                 "rank": rank,
                 "candidate_id": r.candidate_id,
+                **r.explanation_fields(),
                 "final_score": round(float(r.final_score), 6),
                 "raw_score": round(float(r.raw_score), 6),
                 "label": r.label,
@@ -316,6 +318,9 @@ def _write_csv(path: str, rows: List[Dict[str, Any]]) -> None:
         "category_confidence",
         "skill_overlap",
         "keyword_overlap",
+        "skill_coverage",
+        "penalty_factor",
+        "scoring_mode",
         "processing_time",
     ]
 
@@ -341,6 +346,9 @@ def _write_csv(path: str, rows: List[Dict[str, Any]]) -> None:
                     "category_confidence": cat.get("confidence"),
                     "skill_overlap": r.get("skill_overlap"),
                     "keyword_overlap": r.get("keyword_overlap"),
+                    "skill_coverage": r.get("skill_coverage"),
+                    "penalty_factor": r.get("penalty_factor"),
+                    "scoring_mode": (r.get("score_breakdown") or {}).get("mode"),
                     "processing_time": r.get("processing_time"),
                 }
             )
@@ -380,14 +388,14 @@ def _collect_run_config(prev: Optional[RunConfig]) -> RunConfig:
     min_chars_default = prev.min_chars if prev else 400
     min_chars = _prompt_int("Minimum extracted chars required per resume", min_chars_default, min_value=1)
 
-    pipeline_top_k_default = prev.pipeline_top_k if prev else int(config.get("inference", {}).get("top_k", 50))
-    pipeline_top_k = _prompt_int("Pipeline top_k (how many resumes to process internally)", pipeline_top_k_default, min_value=1)
+    pipeline_top_k = None
+    if mode == "local":
+        default_depth = (prev.pipeline_top_k if prev else None) or config["inference"].get("retrieval_k")
+        if default_depth is not None:
+            pipeline_top_k = _prompt_int("Retrieval depth (resumes to score)", default_depth, min_value=1)
 
-    top_k_default = prev.top_k if prev else 50
-    top_k = _prompt_int("Display top_k (how many resumes to output)", top_k_default, min_value=1)
-
-    if top_k > pipeline_top_k:
-        pipeline_top_k = top_k
+    top_k_default = prev.top_k if prev else int(config["inference"]["top_k"])
+    top_k = _prompt_int("Display top_k (maximum results to output)", top_k_default, min_value=1)
 
     output_format = _prompt_choice(
         "Output format (csv or json)",
@@ -406,7 +414,7 @@ def _collect_run_config(prev: Optional[RunConfig]) -> RunConfig:
         mode=mode,
         api_url=api_url,
         device=device,
-        pipeline_top_k=int(pipeline_top_k),
+        pipeline_top_k=pipeline_top_k,
         top_k=int(top_k),
         min_chars=int(min_chars),
         output_format=output_format,
@@ -436,23 +444,6 @@ def _run_once(cfg: RunConfig) -> int:
         print("No valid resumes extracted. Try lowering minimum chars or check PDFs.")
         return 1
 
-    if cfg.pipeline_top_k > len(candidates):
-        print(
-            f"Warning: pipeline_top_k={cfg.pipeline_top_k} is larger than extracted resumes={len(candidates)}. "
-            "Clamping to total resumes."
-        )
-        cfg.pipeline_top_k = len(candidates)
-
-    if cfg.top_k > len(candidates):
-        print(
-            f"Warning: top_k={cfg.top_k} is larger than extracted resumes={len(candidates)}. "
-            "Clamping to total resumes."
-        )
-        cfg.top_k = len(candidates)
-
-    if cfg.top_k > cfg.pipeline_top_k:
-        cfg.pipeline_top_k = cfg.top_k
-
     print("\nRanking...")
     t0 = time.time()
     try:
@@ -462,7 +453,7 @@ def _run_once(cfg: RunConfig) -> int:
                 job_description=job_description,
                 job_category=cfg.job_category,
                 candidates=candidates,
-                pipeline_top_k=cfg.pipeline_top_k,
+                top_k=cfg.top_k,
             )
         else:
             results = _rank_locally(
@@ -471,6 +462,7 @@ def _run_once(cfg: RunConfig) -> int:
                 candidates=candidates,
                 device=cfg.device,
                 pipeline_top_k=cfg.pipeline_top_k,
+                top_k=cfg.top_k,
             )
     except Exception as e:
         print(f"Ranking failed: {e}")
@@ -481,8 +473,6 @@ def _run_once(cfg: RunConfig) -> int:
     if not isinstance(results, list):
         print("Unexpected result format from ranker.")
         return 1
-
-    results = results[: cfg.top_k]
 
     for r in results:
         cid = r.get("candidate_id")
@@ -515,7 +505,7 @@ def _run_once(cfg: RunConfig) -> int:
         _write_json(str(output_path), payload)
 
     print(f"\nDone. Wrote: {output_path}")
-    print(f"Returned top_k: {cfg.top_k}")
+    print(f"Returned {len(results)} of up to {cfg.top_k} requested results")
     print(f"Runtime: {elapsed:.2f}s")
 
     return 0

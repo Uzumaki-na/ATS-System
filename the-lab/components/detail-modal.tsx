@@ -1,15 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { X } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import type { Candidate } from "@/lib/view-models";
-import ScoreRadar from "@/components/score-radar";
+import ScoreBreakdown from "@/components/score-breakdown";
+import EvidenceSnippet, { EvidenceStatusBadge } from "@/components/evidence-snippet";
+import { SIGNAL_LABELS } from "@/lib/evidence";
 
 interface DetailModalProps {
   candidate: Candidate | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onSelectJdRequirement?: (requirementId: string) => void;
 }
 
 function LabelBadge({ label }: { label: string }) {
@@ -56,59 +58,28 @@ export default function DetailModal({
   candidate,
   open,
   onOpenChange,
+  onSelectJdRequirement,
 }: DetailModalProps) {
+  const [openReqId, setOpenReqId] = useState<string | null>(null);
+  if (!candidate) return null;
+  const jobSkillCount = candidate.matchedJobSkills.length + candidate.unmatchedJobSkills.length;
+  const evidence = candidate.evidence;
+  const reqEvidence = evidence?.requirements ?? [];
+  const componentLinks = evidence?.component_links ?? [];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {!candidate ? (
-        <DialogContent
-          className="max-w-[1600px] w-[calc(100vw-48px)] sm:max-w-[calc(100vw-48px)] p-0 gap-0 border border-[#111] shadow-[8px_8px_0px_#111] max-h-[90dvh] overflow-y-auto"
-          style={{ borderRadius: 0 }}
-          showCloseButton={false}
-        >
-          <div className="flex items-center justify-between border-b border-[#111] px-6 py-3">
-            <DialogTitle className="font-mono text-xs uppercase tracking-widest text-[#666]">
-              Candidate Detail
-            </DialogTitle>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => onOpenChange(false)}
-              className="text-[#111] hover:text-[#FF0033]"
-            >
-              <X className="size-4" />
-            </Button>
-          </div>
-          <div className="p-6 font-mono text-[13px] text-[#666]">No candidate data.</div>
-        </DialogContent>
-      ) : (
-        <DialogContent
-          className="max-w-[1600px] w-[calc(100vw-48px)] sm:max-w-[calc(100vw-48px)] p-0 gap-0 border border-[#111] shadow-[8px_8px_0px_#111] animate-scale-in max-h-[90dvh] overflow-y-auto"
-          style={{ borderRadius: 0 }}
-          showCloseButton={false}
-        >
-        {/* Custom header with close button */}
-        <div className="flex items-center justify-between border-b border-[#111] px-6 py-3">
-          <DialogTitle className="font-mono text-xs uppercase tracking-widest text-[#666]">
-            Candidate Detail
-          </DialogTitle>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => onOpenChange(false)}
-            className="text-[#111] hover:text-[#FF0033]"
-          >
-            <X className="size-4" />
-          </Button>
-        </div>
-
+      <DialogContent className="w-[calc(100vw-2rem)] max-h-[90dvh] gap-0 overflow-y-auto rounded-none border border-[#111] p-0 shadow-[6px_6px_0px_#111] sm:max-w-5xl">
+        <DialogTitle className="border-b border-[#111] px-6 py-3 font-mono text-xs uppercase tracking-widest text-[#555]">
+          Candidate Detail
+        </DialogTitle>
         {/* Body: two columns */}
         <div className="flex flex-col md:flex-row">
           {/* ── Left Column (60%) ── */}
-          <div className="w-full md:w-[60%] border-r border-[#111] p-6 space-y-6">
+          <div className="w-full min-w-0 space-y-6 border-b border-[#111] p-4 md:w-[60%] md:border-r md:border-b-0 md:p-6">
             {/* Score Summary */}
             <div>
               <h2
-                className="text-[1.5rem] font-semibold leading-tight"
+                className="break-words text-[1.5rem] font-semibold leading-tight"
                 style={{ fontFamily: "var(--font-crimson-pro), Crimson Pro, serif" }}
               >
                 {candidate.name}
@@ -124,52 +95,185 @@ export default function DetailModal({
               </div>
             </div>
 
-            {/* Radar Chart */}
-            <div className="flex flex-col items-center">
-              <ScoreRadar
-                semantic={candidate.semantic}
-                syntax={candidate.syntax}
-                experience={candidate.experience}
-                education={candidate.education}
-                keywords={candidate.keywords}
-              />
-              <div className="flex gap-6 mt-3 font-mono text-[12px] text-[#111]">
-                <span>Skill Overlap <span className="text-[#0000FF]">{candidate.skillOverlap}%</span></span>
-                <span>Keyword Overlap <span className="text-[#0000FF]">{candidate.keywordOverlap}%</span></span>
+            {candidate.breakdown ? (
+              <ScoreBreakdown breakdown={candidate.breakdown} />
+            ) : (
+              <div className="space-y-1 font-mono text-xs">
+                <p>Score composition unavailable for this run.</p>
+                <p>Skill overlap {candidate.skillOverlap}% · Keyword overlap {candidate.keywordOverlap}%</p>
+                <p>Cross-encoder {candidate.rawScore.toFixed(4)}</p>
               </div>
-            </div>
+            )}
 
-            {/* Entity Extraction Chain */}
-            <div>
-              <h3 className="font-mono text-[12px] uppercase tracking-wider text-[#666] mb-3">
-                Entity Extraction
-              </h3>
-              <div className="space-y-3">
-                {candidate.entityExtractionChain.map((item, i) => (
-                  <div key={i} className="font-mono text-[12px] leading-relaxed break-words max-w-full">
-                    <span className="text-[#666]">JD: </span>
-                    <span>{item.jd}</span>
-                    <span className="mx-2 text-[#0000FF]">→</span>
-                    <span className="text-[#666]">Resume: </span>
-                    <span>{item.resume}</span>
-                  </div>
-                ))}
+            {componentLinks.length > 0 && (
+              <section className="space-y-2 border-t border-[#ddd] pt-4 font-mono text-xs">
+                <h3 className="uppercase tracking-wider text-[#555]">Evidence links per scoring component</h3>
+                <ul className="space-y-2">
+                  {componentLinks.map((link) => (
+                    <li key={link.signal} className="border border-[#ddd] bg-[#F9F9F6] p-2.5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <strong className="text-[#111]">{SIGNAL_LABELS[link.signal]}</strong>
+                        <span className="tabular-nums text-[#0000CC]">{link.contribution.toFixed(4)}</span>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#555]">{link.evidence_summary}</p>
+                      {link.matched_keywords_sample.length > 0 && (
+                        <p className="mt-1 break-words text-[10px] text-[#333]">
+                          Sample shared tokens: {link.matched_keywords_sample.join(", ")}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <section className="space-y-3 text-sm leading-relaxed">
+              <h3 className="font-mono text-xs uppercase tracking-wider">Skills in the job description</h3>
+              {candidate.skillCoverage == null || !jobSkillCount ? (
+                <p className="text-[#555]">No job skill comparison available.</p>
+              ) : (
+                <>
+                  <p>
+                    <strong>{candidate.matchedJobSkills.length} of {jobSkillCount}</strong> found in the résumé
+                    {" "}({Math.round(candidate.skillCoverage * 100)}% coverage)
+                  </p>
+                  {candidate.matchedJobSkills.length > 0 && (
+                    <p className="break-words"><strong>Found</strong> · {candidate.matchedJobSkills.join(", ")}</p>
+                  )}
+                  {candidate.unmatchedJobSkills.length > 0 && (
+                    <p className="break-words"><strong>No evidence found</strong> · {candidate.unmatchedJobSkills.join(", ")}</p>
+                  )}
+                  <p className="text-xs text-[#555]">
+                    Coverage counts distinct skills mentioned in the job description. Some may be optional.
+                    A missing mention leaves the candidate’s experience with that skill unknown.
+                  </p>
+                </>
+              )}
+            </section>
+
+            {/* Phase 3: Interactive localized evidence per requirement */}
+            <section className="space-y-3 border-t border-[#ddd] pt-4 text-sm">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-mono text-xs uppercase tracking-wider">Evidence by requirement</h3>
+                {evidence && (
+                  <span className="font-mono text-[10px] text-[#555]">
+                    {evidence.page_numbers_available && evidence.page_count
+                      ? `Page-aware (${evidence.page_count}p)`
+                      : "Page numbers unavailable"}
+                    {evidence.redacted ? " · Contacts redacted" : ""}
+                  </span>
+                )}
               </div>
-            </div>
+
+              {!evidence ? (
+                <p className="font-mono text-xs text-[#555]">
+                  Detailed excerpt evidence is unavailable for this older response.
+                </p>
+              ) : reqEvidence.length === 0 ? (
+                <p className="font-mono text-xs text-[#555]">
+                  No structured JD requirements were extracted for this run.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {reqEvidence.map((item) => {
+                    const isOpen = openReqId === item.requirement_id;
+                    return (
+                      <li key={item.requirement_id} className="border border-[#111] bg-white">
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => setOpenReqId(isOpen ? null : item.requirement_id)}
+                          className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2 text-left font-mono text-xs hover:bg-[#E5E5FF]"
+                        >
+                          <span className="flex flex-wrap items-center gap-2">
+                            <strong className="text-[#111]">{item.label}</strong>
+                            <span className="border border-[#ddd] bg-[#F9F9F6] px-1.5 py-0.5 text-[9px] uppercase text-[#555]">
+                              {item.priority}
+                            </span>
+                          </span>
+                          <span className="flex items-center gap-2">
+                            <EvidenceStatusBadge status={item.status} />
+                            <span className="text-[10px] text-[#555]">{isOpen ? "Hide" : "Inspect"}</span>
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="space-y-2 border-t border-[#ddd] bg-[#F9F9F6] p-3 font-mono text-[11px]">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#555]">
+                              <span>
+                                Match type: <strong className="text-[#111]">{item.match_type}</strong>
+                                {item.matched_surface ? ` (“${item.matched_surface}”)` : ""}
+                              </span>
+                              {onSelectJdRequirement && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onSelectJdRequirement(item.requirement_id);
+                                    onOpenChange(false);
+                                  }}
+                                  className="cursor-pointer text-[#0000CC] hover:underline"
+                                >
+                                  Highlight in JD →
+                                </button>
+                              )}
+                            </div>
+                            {item.score_caveat && (
+                              <p className="border border-[#c9002b] bg-[#FFE5EA] p-2 text-[#111]">
+                                {item.score_caveat}
+                              </p>
+                            )}
+                            {item.excerpts.length > 0 ? (
+                              <div className="space-y-2">
+                                {item.excerpts.map((ex, i) => (
+                                  <EvidenceSnippet key={`${item.requirement_id}-${i}`} excerpt={ex} />
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-[#555]">
+                                {item.note ?? "No excerpt available. Status remains unknown (no auto-rejection)."}
+                              </p>
+                            )}
+                            {item.excerpts.length > 0 && item.note && (
+                              <p className="text-[#555]">{item.note}</p>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {evidence?.limitations && (
+                <p className="font-mono text-[10px] leading-relaxed text-[#555]">{evidence.limitations}</p>
+              )}
+            </section>
+
+            <section className="space-y-2 border-t border-[#ddd] pt-4 text-sm">
+              <h3 className="font-mono text-xs uppercase tracking-wider">Résumé details</h3>
+              <p>Estimated experience · {candidate.experienceYears == null ? "Unknown" : `${candidate.experienceYears} years`}</p>
+              <p className="text-xs leading-relaxed text-[#555]">
+                Based on stated durations and year ranges. Dates can include education or other activities.
+              </p>
+              <p className="break-words">Education · {candidate.education.join(" · ") || "Unknown"}</p>
+              <p className="text-xs leading-relaxed text-[#555]">
+                These details come from the résumé. The formula gives them no separate weight.
+              </p>
+            </section>
           </div>
 
           {/* ── Right Column (40%) ── */}
-          <div className="w-full md:w-[40%] p-6 space-y-6">
+          <div className="w-full min-w-0 space-y-6 p-4 md:w-[40%] md:p-6">
             {/* Extracted Skills */}
             <div>
               <h3 className="font-mono text-[12px] uppercase tracking-wider text-[#666] mb-2">
                 Extracted Skills ({candidate.skills.length})
               </h3>
-              <div className="flex flex-wrap gap-1.5">
+              {!candidate.skills.length && <p className="text-sm text-[#555]">No extracted skills.</p>}
+              <div className="flex max-h-52 flex-wrap gap-1.5 overflow-y-auto">
                 {candidate.skills.map((skill) => (
                   <span
                     key={skill}
-                    className="inline-block px-2 py-0.5 font-mono text-[11px] text-white bg-[#0000FF]"
+                    className="inline-block max-w-full break-words px-2 py-0.5 font-mono text-[11px] text-white bg-[#0000FF]"
                   >
                     {skill}
                   </span>
@@ -201,34 +305,18 @@ export default function DetailModal({
               </div>
             </div>
 
-            {/* Penalty Log */}
-            <div>
-              <h3 className="font-mono text-[12px] uppercase tracking-wider text-[#666] mb-2">
-                Penalty Log
-              </h3>
-              {candidate.penalties.length === 0 ? (
-                <span className="font-mono text-[12px] text-[#00AA00]">
-                  No penalties applied
-                </span>
-              ) : (
-                <div className="space-y-1">
-                  {candidate.penalties.map((p, i) => (
-                    <div key={i} className="flex justify-between font-mono text-[12px]">
-                      <span className="text-[#666]">{p.reason}</span>
-                      <span className={p.multiplier < 0.7 ? "text-[#FF0033]" : "text-[#FF8800]"}>
-                        x{p.multiplier.toFixed(2)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+            {candidate.categoryFactor != null && (
+              <p className="font-mono text-xs">Category factor · {candidate.categoryFactor.toFixed(4)}</p>
+            )}
 
             {/* Label Probabilities */}
             <div>
               <h3 className="font-mono text-[12px] uppercase tracking-wider text-[#666] mb-2">
                 Label Probabilities
               </h3>
+              <p className="mb-3 text-xs leading-relaxed text-[#555]">
+                The cross-encoder predicts the fit label separately from the ranking score.
+              </p>
               <div className="space-y-2">
                 <div>
                   <div className="flex justify-between font-mono text-[12px] mb-0.5">
@@ -256,7 +344,6 @@ export default function DetailModal({
           </div>
         </div>
       </DialogContent>
-    )}
     </Dialog>
   );
 }

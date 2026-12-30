@@ -108,11 +108,11 @@ class TestPDFTextExtractorBasic:
 class TestPDFTextExtractorCache:
     """B-U16 — caching speeds up re-extraction and is correct."""
 
-    def test_cache_hit_returns_same_text(self, pdf_file):
+    def test_cache_hit_returns_same_text(self, pdf_file, tmp_path):
         """Second extraction from cache returns identical result."""
         from data.pdf_processing import PDFTextExtractor, PDFProcessingConfig
 
-        config = PDFProcessingConfig(cache_enabled=True)
+        config = PDFProcessingConfig(cache_enabled=True, cache_file=str(tmp_path / "cache.json"))
         extractor = PDFTextExtractor(config)
 
         text1 = extractor.extract(str(pdf_file), use_cache=True)
@@ -130,11 +130,11 @@ class TestPDFTextExtractorCache:
         # Should still work, just not cached
         assert text is not None
 
-    def test_clear_cache_empties_it(self, pdf_file):
+    def test_clear_cache_empties_it(self, pdf_file, tmp_path):
         """clear_cache removes all cached entries."""
         from data.pdf_processing import PDFTextExtractor, PDFProcessingConfig
 
-        config = PDFProcessingConfig(cache_enabled=True)
+        config = PDFProcessingConfig(cache_enabled=True, cache_file=str(tmp_path / "cache.json"))
         extractor = PDFTextExtractor(config)
         extractor.extract(str(pdf_file))
 

@@ -1,43 +1,51 @@
-# TriadRank ATS - Production Requirements
+# TriadRank ATS - Production Runtime Requirements (Python 3.11 CPU)
 # 3-Tier Resume Scoring and Ranking System
+#
+# Install CPU PyTorch first so torch==2.9.1 resolves to the CPU wheel instead
+# of downloading the CUDA-bundled wheel from PyPI:
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch==2.9.1
+#   pip install -r requirements-prod.txt
+#   python -m pip install --no-deps \
+#     https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.7.1/en_core_web_sm-3.7.1-py3-none-any.whl
+#
+# For exact reproducible runtime pins verified on Python 3.11, use
+# requirements-prod.lock.txt.
+#
+# Optional extras (not required for default offline CPU inference):
+#   - OpenTelemetry SDK: requirements-observability.txt (OTEL_EXPORTER_MODE=none default)
+#   - GLiNER zero-shot job-title NER: Dockerfile --build-arg INSTALL_GLINER=1
+#     (when absent or offline, extractor records gliner_status="fallback_regex"
+#     and falls back to regex job titles)
+#   - MLflow experiment tracking: training/evaluation environments only; not
+#     required at inference runtime.
 
-# Core ML Framework
-torch>=2.0.0
+# Core ML Framework (CPU wheel installed explicitly in Dockerfile/CI)
+torch==2.9.1
 
 # Transformers and NLP
-# Floor matches gliner's transformers>=4.51.3 requirement; upper bound avoids
-# unvalidated major-version breaks. Keep synchronized with Dockerfile comment.
-transformers>=4.51.3,<6.0.0
-spacy>=3.7.2,<3.8.0
-pyahocorasick>=2.3.1  # Aho-Corasick skill matcher (Tier-3 extractor, models/skill_trie.py)
+# Exact pins verified with trained v2.0.0 checkpoints on Python 3.11 CPU.
+transformers==4.57.6
+huggingface-hub>=0.30.0,<1.0.0
+safetensors>=0.4.0,<1.0.0
+spacy==3.7.5
+click>=8.1,<9  # Imported directly by spaCy 3.7 CLI
+pyahocorasick>=2.3.1,<3.0.0  # Aho-Corasick skill matcher (models/skill_trie.py)
 
-# PDF Processing (for real-world resume extraction)
-pypdf>=3.9.0
-pdfplumber>=0.10.0
+# PDF Processing
+pypdf>=3.9.0,<8.0.0
+pdfplumber>=0.10.0,<1.0.0
 
 # API Framework
-fastapi>=0.100.0
-uvicorn>=0.23.0
+fastapi>=0.115.0,<0.130.0
+uvicorn>=0.30.0,<1.0.0
+pydantic>=2.8.0,<2.13.0
+python-multipart>=0.0.20,<1.0.0
 
 # Data Processing
-pandas>=2.0.0
-numpy>=1.24.0
-scikit-learn>=1.3.0
-
-# MLflow Experiment Tracking
-mlflow>=3.0.0
+pandas==2.3.3
+numpy==1.26.4
+scikit-learn>=1.4.0,<2.0.0
 
 # Utilities
-pyyaml>=6.0
-python-multipart>=0.0.6
-pydantic>=2.0.0
-
-# GLiNER zero-shot NER (opt-in via config.yaml -> inference.tier3.use_gliner),
-# used for experience job-title span extraction (catches whole titles like
-# 'Systems Administrator' the regex keyword-list misses). NOTE: the `gliner`
-# package itself pins transformers<5.7.0, so it is installed --no-deps in the
-# Dockerfile AFTER this file. These are gliner's leaf runtime deps that have no
-# conflicting transformers pin.
-onnxruntime>=1.16.0
-sentencepiece>=0.1.99
-tqdm>=4.65.0
+pyyaml>=6.0,<7.0
+tqdm>=4.66,<4.70

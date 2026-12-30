@@ -1,0 +1,548 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_utc": "2026-12-30T10:48:45.384824+00:00",
+  "environment": {
+    "python_version": "3.11.15",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "cpu_count_logical": 16,
+    "git_sha": "3012968",
+    "env": {
+      "HF_HUB_OFFLINE": "1",
+      "TRANSFORMERS_OFFLINE": "1",
+      "MODEL_DEVICE": "cpu",
+      "OMP_NUM_THREADS": "4",
+      "MKL_NUM_THREADS": "4"
+    },
+    "torch_version": "2.9.1+cpu",
+    "torch_num_threads": 4,
+    "cuda_available": false,
+    "transformers_version": "4.57.6",
+    "spacy_version": "3.7.5"
+  },
+  "contains_private_data": false,
+  "pdf": {
+    "mode": "two_pass_legacy",
+    "extraction_method": "auto",
+    "warmup": 1,
+    "repetitions": 3,
+    "synthetic": {
+      "docs_per_batch": 8,
+      "total_pages_per_batch": 16,
+      "batch_ms": {
+        "n": 3,
+        "total_ms": 3720.85,
+        "mean_ms": 1240.283,
+        "p50_ms": 940.524,
+        "p95_ms": 1775.192,
+        "p99_ms": 1849.385,
+        "min_ms": 912.394,
+        "max_ms": 1867.933
+      },
+      "per_doc_ms": {
+        "n": 24,
+        "total_ms": 3720.644,
+        "mean_ms": 155.027,
+        "p50_ms": 152.132,
+        "p95_ms": 328.106,
+        "p99_ms": 336.557,
+        "min_ms": 66.462,
+        "max_ms": 338.592
+      },
+      "throughput_docs_per_sec": 6.45
+    },
+    "synthetic_parity_sha256": "7cd88f47a238f08d356becd20d192380cc44fff5eeb237b50bfca096dd2ac5fb",
+    "real_local_aggregate": {
+      "docs_per_batch": 8,
+      "total_pages_per_batch": 13,
+      "batch_ms": {
+        "n": 3,
+        "total_ms": 9274.168,
+        "mean_ms": 3091.389,
+        "p50_ms": 2898.514,
+        "p95_ms": 3435.692,
+        "p99_ms": 3483.442,
+        "min_ms": 2880.275,
+        "max_ms": 3495.379
+      },
+      "per_doc_ms": {
+        "n": 24,
+        "total_ms": 9273.9,
+        "mean_ms": 386.412,
+        "p50_ms": 296.496,
+        "p95_ms": 1095.811,
+        "p99_ms": 1201.812,
+        "min_ms": 155.834,
+        "max_ms": 1233.133
+      },
+      "throughput_docs_per_sec": 2.588,
+      "source_count": 8,
+      "contains_filenames_or_text": false
+    },
+    "real_parity_sha256": "e0e406775ab572433064befe008c7f0afada7b04d5d3707bb61117efa8528ee8"
+  },
+  "pipeline": {
+    "benchmark_id": "triadrank-phase2-synthetic-v1",
+    "benchmark_sha256": "333691f791940133bb4bd5d1f3e6209b64edf672486e0799baee66386b3a4dfb",
+    "benchmark_is_human_judgment": false,
+    "queries_profiled": 6,
+    "candidates_per_query": 10,
+    "top_k": 5,
+    "warmup": 1,
+    "repetitions": 2,
+    "torch_num_threads": 4,
+    "pipeline_load_ms": 1319.013,
+    "gliner_status": "fallback_regex",
+    "scoring_mode": "weighted",
+    "checkpoints": {
+      "cross_encoder": {
+        "path": "checkpoints/cross_encoder/best_model.pt",
+        "size_bytes": 439330569,
+        "partial_sha256_16": "80e84f451e01e3ac"
+      },
+      "category_encoder": {
+        "path": "checkpoints/category_encoder/best_model.pt",
+        "size_bytes": 269075195,
+        "partial_sha256_16": "a3623f88a2194507"
+      }
+    },
+    "stages_ms": {
+      "tier3_ms": {
+        "n": 12,
+        "total_ms": 1571.404,
+        "mean_ms": 130.95,
+        "p50_ms": 130.381,
+        "p95_ms": 149.282,
+        "p99_ms": 152.862,
+        "min_ms": 112.215,
+        "max_ms": 153.756
+      },
+      "tier3_spacy_ms": {
+        "n": 12,
+        "total_ms": 1514.096,
+        "mean_ms": 126.175,
+        "p50_ms": 125.587,
+        "p95_ms": 144.268,
+        "p99_ms": 147.802,
+        "min_ms": 108.047,
+        "max_ms": 148.686
+      },
+      "tier3_trie_ms": {
+        "n": 12,
+        "total_ms": 15.612,
+        "mean_ms": 1.301,
+        "p50_ms": 1.314,
+        "p95_ms": 1.505,
+        "p99_ms": 1.536,
+        "min_ms": 1.056,
+        "max_ms": 1.544
+      },
+      "tier3_other_ms": {
+        "n": 12,
+        "total_ms": 41.695,
+        "mean_ms": 3.475,
+        "p50_ms": 3.552,
+        "p95_ms": 3.733,
+        "p99_ms": 3.79,
+        "min_ms": 3.112,
+        "max_ms": 3.805
+      },
+      "tier2_ms": {
+        "n": 12,
+        "total_ms": 4899.057,
+        "mean_ms": 408.255,
+        "p50_ms": 400.726,
+        "p95_ms": 466.592,
+        "p99_ms": 474.748,
+        "min_ms": 351.509,
+        "max_ms": 476.788
+      },
+      "tier1_ms": {
+        "n": 12,
+        "total_ms": 16968.98,
+        "mean_ms": 1414.082,
+        "p50_ms": 1376.738,
+        "p95_ms": 1617.604,
+        "p99_ms": 1634.579,
+        "min_ms": 1183.891,
+        "max_ms": 1638.823
+      },
+      "pipeline_ms": {
+        "n": 12,
+        "total_ms": 23439.808,
+        "mean_ms": 1953.317,
+        "p50_ms": 1902.109,
+        "p95_ms": 2201.748,
+        "p99_ms": 2235.789,
+        "min_ms": 1715.33,
+        "max_ms": 2244.299
+      },
+      "jd_evidence_ms": {
+        "n": 12,
+        "total_ms": 8.818,
+        "mean_ms": 0.735,
+        "p50_ms": 0.741,
+        "p95_ms": 0.896,
+        "p99_ms": 0.899,
+        "min_ms": 0.575,
+        "max_ms": 0.899
+      },
+      "cand_evidence_ms": {
+        "n": 12,
+        "total_ms": 46.38,
+        "mean_ms": 3.865,
+        "p50_ms": 3.596,
+        "p95_ms": 6.622,
+        "p99_ms": 7.013,
+        "min_ms": 1.975,
+        "max_ms": 7.111
+      },
+      "evidence_ms": {
+        "n": 12,
+        "total_ms": 55.531,
+        "mean_ms": 4.628,
+        "p50_ms": 4.236,
+        "p95_ms": 7.554,
+        "p99_ms": 7.939,
+        "min_ms": 2.673,
+        "max_ms": 8.035
+      },
+      "total_ms": {
+        "n": 12,
+        "total_ms": 23495.338,
+        "mean_ms": 1957.945,
+        "p50_ms": 1905.809,
+        "p95_ms": 2207.948,
+        "p99_ms": 2241.05,
+        "min_ms": 1719.651,
+        "max_ms": 2249.326
+      }
+    },
+    "uninstrumented_rank_candidates_ms": {
+      "n": 12,
+      "total_ms": 24117.778,
+      "mean_ms": 2009.815,
+      "p50_ms": 1949.259,
+      "p95_ms": 2443.895,
+      "p99_ms": 2463.914,
+      "min_ms": 1659.874,
+      "max_ms": 2468.919
+    },
+    "batch_size_sweep_tier1_ms": {},
+    "parity_sha256": "3902593b8799ae6350814ab79512e4011153ef4ca85b54ea5b2e17e453287b67",
+    "parity_entries": [
+      {
+        "query_id": "it_backend_python",
+        "results": [
+          {
+            "id": "it_py_01",
+            "final_score": 0.631092,
+            "raw_score": 0.503947,
+            "label": "Good Fit",
+            "category": "INFORMATION-TECHNOLOGY",
+            "skills_count": 17,
+            "exp_years": 6
+          },
+          {
+            "id": "it_py_05",
+            "final_score": 0.578299,
+            "raw_score": 0.544772,
+            "label": "Good Fit",
+            "category": "INFORMATION-TECHNOLOGY",
+            "skills_count": 14,
+            "exp_years": 6
+          },
+          {
+            "id": "it_py_02",
+            "final_score": 0.538646,
+            "raw_score": 0.562139,
+            "label": "Good Fit",
+            "category": "INFORMATION-TECHNOLOGY",
+            "skills_count": 15,
+            "exp_years": 7
+          },
+          {
+            "id": "it_py_10",
+            "final_score": 0.498868,
+            "raw_score": 0.575955,
+            "label": "Potential Fit",
+            "category": "INFORMATION-TECHNOLOGY",
+            "skills_count": 8,
+            "exp_years": 6
+          },
+          {
+            "id": "it_py_04",
+            "final_score": 0.493688,
+            "raw_score": 0.587176,
+            "label": "Potential Fit",
+            "category": "INFORMATION-TECHNOLOGY",
+            "skills_count": 9,
+            "exp_years": 7
+          }
+        ],
+        "jd_req_count": 18,
+        "ev_digest": "d613bd20bafd74f8"
+      },
+      {
+        "query_id": "it_dba_postgres",
+        "results": [
+          {
+            "id": "it_dba_01",
+            "final_score": 0.634904,
+            "raw_score": 0.483193,
+            "label": "Good Fit",
+            "category": "INFORMATION-TECHNOLOGY",
+            "skills_count": 10,
+            "exp_years": 8
+          },
+          {
+            "id": "it_dba_02",
+            "final_score": 0.515934,
+            "raw_score": 0.480403,
+            "label": "Good Fit",
+            "category": "INFORMATION-TECHNOLOGY",
+            "skills_count": 8,
+            "exp_years": 8
+          },
+          {
+            "id": "it_dba_09",
+            "final_score": 0.488721,
+            "raw_score": 0.529541,
+            "label": "Potential Fit",
+            "category": "INFORMATION-TECHNOLOGY",
+            "skills_count": 7,
+            "exp_years": 6
+          },
+          {
+            "id": "it_dba_03",
+            "final_score": 0.484435,
+            "raw_score": 0.515422,
+            "label": "Potential Fit",
+            "category": "INFORMATION-TECHNOLOGY",
+            "skills_count": 10,
+            "exp_years": 6
+          },
+          {
+            "id": "it_dba_04",
+            "final_score": 0.482898,
+            "raw_score": 0.555321,
+            "label": "Potential Fit",
+            "category": "INFORMATION-TECHNOLOGY",
+            "skills_count": 9,
+            "exp_years": 5
+          }
+        ],
+        "jd_req_count": 13,
+        "ev_digest": "e7641dc30c035a47"
+      },
+      {
+        "query_id": "fin_fpa_analyst",
+        "results": [
+          {
+            "id": "fin_fpa_02",
+            "final_score": 0.642602,
+            "raw_score": 0.511185,
+            "label": "Good Fit",
+            "category": "FINANCE",
+            "skills_count": 13,
+            "exp_years": 6
+          },
+          {
+            "id": "fin_fpa_01",
+            "final_score": 0.489002,
+            "raw_score": 0.480303,
+            "label": "Good Fit",
+            "category": "BANKING",
+            "skills_count": 8,
+            "exp_years": 7
+          },
+          {
+            "id": "fin_fpa_09",
+            "final_score": 0.428101,
+            "raw_score": 0.555211,
+            "label": "Good Fit",
+            "category": "AGRICULTURE",
+            "skills_count": 10,
+            "exp_years": 6
+          },
+          {
+            "id": "fin_fpa_03",
+            "final_score": 0.425235,
+            "raw_score": 0.506558,
+            "label": "Potential Fit",
+            "category": "BANKING",
+            "skills_count": 6,
+            "exp_years": 5
+          },
+          {
+            "id": "fin_fpa_10",
+            "final_score": 0.350872,
+            "raw_score": 0.455677,
+            "label": "Potential Fit",
+            "category": "ACCOUNTANT",
+            "skills_count": 4,
+            "exp_years": 7
+          }
+        ],
+        "jd_req_count": 15,
+        "ev_digest": "3fb8bbdf80b2edd9"
+      },
+      {
+        "query_id": "acc_senior_gl",
+        "results": [
+          {
+            "id": "acc_gl_01",
+            "final_score": 0.640582,
+            "raw_score": 0.469426,
+            "label": "Good Fit",
+            "category": "ACCOUNTANT",
+            "skills_count": 9,
+            "exp_years": 8
+          },
+          {
+            "id": "acc_gl_02",
+            "final_score": 0.491534,
+            "raw_score": 0.501624,
+            "label": "Good Fit",
+            "category": "ACCOUNTANT",
+            "skills_count": 5,
+            "exp_years": 7
+          },
+          {
+            "id": "acc_gl_03",
+            "final_score": 0.487091,
+            "raw_score": 0.506593,
+            "label": "Potential Fit",
+            "category": "ACCOUNTANT",
+            "skills_count": 3,
+            "exp_years": 5
+          },
+          {
+            "id": "acc_gl_09",
+            "final_score": 0.482524,
+            "raw_score": 0.515547,
+            "label": "Good Fit",
+            "category": "ACCOUNTANT",
+            "skills_count": 4,
+            "exp_years": 6
+          },
+          {
+            "id": "acc_gl_05",
+            "final_score": 0.477701,
+            "raw_score": 0.488023,
+            "label": "Potential Fit",
+            "category": "ACCOUNTANT",
+            "skills_count": 4,
+            "exp_years": 6
+          }
+        ],
+        "jd_req_count": 12,
+        "ev_digest": "3a686664a9fcda1b"
+      },
+      {
+        "query_id": "hc_clinical_coord",
+        "results": [
+          {
+            "id": "hc_cc_01",
+            "final_score": 0.623051,
+            "raw_score": 0.487448,
+            "label": "Good Fit",
+            "category": "HEALTHCARE",
+            "skills_count": 11,
+            "exp_years": 7
+          },
+          {
+            "id": "hc_cc_02",
+            "final_score": 0.579928,
+            "raw_score": 0.533942,
+            "label": "Good Fit",
+            "category": "HEALTHCARE",
+            "skills_count": 7,
+            "exp_years": 6
+          },
+          {
+            "id": "hc_cc_03",
+            "final_score": 0.507154,
+            "raw_score": 0.510034,
+            "label": "Potential Fit",
+            "category": "HEALTHCARE",
+            "skills_count": 8,
+            "exp_years": 5
+          },
+          {
+            "id": "hc_cc_09",
+            "final_score": 0.473275,
+            "raw_score": 0.524585,
+            "label": "Potential Fit",
+            "category": "FITNESS",
+            "skills_count": 4,
+            "exp_years": 6
+          },
+          {
+            "id": "hc_cc_05",
+            "final_score": 0.425516,
+            "raw_score": 0.50721,
+            "label": "Good Fit",
+            "category": "HEALTHCARE",
+            "skills_count": 4,
+            "exp_years": 6
+          }
+        ],
+        "jd_req_count": 8,
+        "ev_digest": "27875cd92952135f"
+      },
+      {
+        "query_id": "hr_generalist",
+        "results": [
+          {
+            "id": "hr_gen_02",
+            "final_score": 0.578739,
+            "raw_score": 0.490746,
+            "label": "Good Fit",
+            "category": "HUMAN-RESOURCES",
+            "skills_count": 10,
+            "exp_years": 6
+          },
+          {
+            "id": "hr_gen_01",
+            "final_score": 0.501999,
+            "raw_score": 0.434765,
+            "label": "Good Fit",
+            "category": "AUTOMOBILE",
+            "skills_count": 6,
+            "exp_years": 7
+          },
+          {
+            "id": "hr_gen_09",
+            "final_score": 0.471243,
+            "raw_score": 0.476584,
+            "label": "Good Fit",
+            "category": "FITNESS",
+            "skills_count": 4,
+            "exp_years": 6
+          },
+          {
+            "id": "hr_gen_03",
+            "final_score": 0.453561,
+            "raw_score": 0.527389,
+            "label": "Potential Fit",
+            "category": "HUMAN-RESOURCES",
+            "skills_count": 5,
+            "exp_years": 5
+          },
+          {
+            "id": "hr_gen_04",
+            "final_score": 0.296008,
+            "raw_score": 0.488634,
+            "label": "Potential Fit",
+            "category": "ADVOCATE",
+            "skills_count": 5,
+            "exp_years": 6
+          }
+        ],
+        "jd_req_count": 8,
+        "ev_digest": "31ffd180e50267cf"
+      }
+    ]
+  }
+}

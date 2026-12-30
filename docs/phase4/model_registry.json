@@ -1,0 +1,130 @@
+{
+  "schema_version": "1.0.0",
+  "registry_id": "triadrank-local-2.0.0",
+  "generated_at_utc": "2026-12-30T13:51:59.282570+00:00",
+  "api_version": "2.0.0",
+  "config_fingerprint_sha256": "59eda53dcc45adf1222f39f19a0339aecab4aa324538d123e1e206f12ae034ce",
+  "config_snapshot": {
+    "scoring_mode": "weighted",
+    "scoring_weights": {
+      "content_overlap": 0.5,
+      "category": 0.3,
+      "cross_encoder": 0.2
+    },
+    "retrieval_k": 100,
+    "top_k": 50,
+    "batch_size": 32,
+    "category_mismatch_penalty": 0.5,
+    "num_categories": 24,
+    "tier3": {
+      "use_skill_overlap": true,
+      "skill_weight": 0.7,
+      "keyword_weight": 0.3,
+      "skill_extractor_mode": "trie",
+      "use_gliner": true
+    },
+    "models": {
+      "cross_encoder": {
+        "pretrained_model": "bert-base-uncased",
+        "max_seq_length": 384,
+        "num_classes": 3,
+        "save_path": "checkpoints/cross_encoder/best_model.pt"
+      },
+      "category_encoder": {
+        "pretrained_model": "distilbert-base-uncased",
+        "max_seq_length": 256,
+        "num_classes": 24,
+        "save_path": "checkpoints/category_encoder/best_model.pt"
+      },
+      "extractor": {
+        "spacy_model": "en_core_web_sm"
+      }
+    }
+  },
+  "compatibility": {
+    "python_minor": "3.11",
+    "torch_major_minor": "2.9",
+    "transformers_version": "4.57.6",
+    "label_space_count": 24,
+    "device_tested": "cpu"
+  },
+  "models": [
+    {
+      "model_id": "triadrank-cross_encoder",
+      "role": "cross_encoder",
+      "version": "2.0.0",
+      "artifact_path": "checkpoints/cross_encoder/best_model.pt",
+      "size_bytes": 439330569,
+      "partial_sha256_16": "80e84f451e01e3ac",
+      "sha256": "659a0f8e0fc33c95f824456f4763ecdd1a1ea8380eb18cd7241b1f255e134f3d",
+      "mtime_utc": "2026-12-27T16:59:40.129654+00:00",
+      "pretrained_model": "bert-base-uncased",
+      "max_seq_length": 384,
+      "num_classes": 3
+    },
+    {
+      "model_id": "triadrank-category_encoder",
+      "role": "category_encoder",
+      "version": "2.0.0",
+      "artifact_path": "checkpoints/category_encoder/best_model.pt",
+      "size_bytes": 269075195,
+      "partial_sha256_16": "a3623f88a2194507",
+      "sha256": "fd561f4df4865f4458b58dedea89779cf70e913c957d2cee23cead864a391fec",
+      "mtime_utc": "2026-12-27T16:45:13.913573+00:00",
+      "pretrained_model": "distilbert-base-uncased",
+      "max_seq_length": 256,
+      "num_classes": 24
+    },
+    {
+      "model_id": "triadrank-extractor-skill-trie",
+      "role": "extractor",
+      "version": "2.0.0",
+      "artifact_path": "data/skill_db.json",
+      "size_bytes": 4567871,
+      "partial_sha256_16": "5f73c5caa194e6ab",
+      "sha256": "e0c7164042820f89d75993195971fcdfc9371c422943cdfeaa4eafbb4ff2d1e6",
+      "mtime_utc": "2026-12-27T16:34:56.422711+00:00",
+      "spacy_model": "en_core_web_sm",
+      "skill_extractor_mode": "trie"
+    }
+  ],
+  "quality_evidence": [
+    {
+      "evidence_id": "triadrank-phase2-synthetic-v1",
+      "evidence_type": "synthetic",
+      "is_human_judgment": false,
+      "source_artifact": "docs/phase2/results.json",
+      "source_sha256": "28aa316f025cfc7aedceacc20ac5498893de44af6c897ed56cb946dddb4a043e",
+      "source_sha256_mode": "lf_normalized",
+      "generated_at_utc": "2026-12-30T09:01:37.143607+00:00",
+      "summary_metrics": {
+        "n_queries": 6,
+        "ndcg_at_5": 0.890903,
+        "recall_at_5": 0.766667,
+        "pairwise_accuracy": 0.815316,
+        "hard_negative_topk_rate": 0.233333
+      },
+      "note": "Synthetic authored benchmark; never treat as human adjudication."
+    },
+    {
+      "evidence_id": "phase4-cpu-profile",
+      "evidence_type": "measured",
+      "is_human_judgment": false,
+      "source_artifact": "docs/phase4/after.json",
+      "source_sha256": "c08e53bc4d9b12fe639d61957c9efd957f3e3c6507cadaac8b901b92dceeacd6",
+      "source_sha256_mode": "lf_normalized",
+      "generated_at_utc": "2026-12-30T10:53:12.122024+00:00",
+      "summary_metrics": {
+        "device": "cpu",
+        "threads": 4,
+        "total_mean_ms": 1979.55,
+        "total_p95_ms": 2345.314,
+        "parity_sha256": "3902593b8799ae6350814ab79512e4011153ef4ca85b54ea5b2e17e453287b67"
+      },
+      "note": "Measured local CPU latency profile on synthetic benchmark queries."
+    }
+  ],
+  "approval_status": "pending_human_review",
+  "approval_note": "No human release approval recorded. Automated gates do not substitute for human review.",
+  "contains_private_data": false
+}

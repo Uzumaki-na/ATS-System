@@ -257,36 +257,32 @@ class TestCategoryEncoderInference:
         # Most categories should have some probability mass (real model)
         assert n_nonzero >= 5, f"Only {n_nonzero}/24 categories have non-zero probability"
 
-    def test_training_summary_exists(self):
-        """Training summary JSON has expected metrics."""
-        summary_path = Path(__file__).resolve().parent.parent.parent / "checkpoints" / "category_encoder" / "training_summary.json"
-        if not summary_path.exists():
+    @pytest.fixture
+    def validation_metrics(self):
+        """Accept both train_category and train_retrain_gpu summary schemas."""
+        path = Path(__file__).resolve().parents[2] / "checkpoints/category_encoder/training_summary.json"
+        if not path.exists():
             pytest.skip("training_summary.json not found")
+        summary = json.loads(path.read_text(encoding="utf-8"))
+        if "best_val_metrics" in summary:
+            metrics = summary["best_val_metrics"]
+            return {
+                "accuracy": metrics["acc"],
+                "val_loss": metrics["loss"],
+                "f1_macro": metrics["f1_macro"],
+                "f1_weighted": metrics["f1_weighted"],
+                "avg_confidence": metrics["avg_conf"],
+            }
+        return summary.get("best_metrics", summary)
 
-        import json
+    def test_training_summary_exists(self, validation_metrics):
+        """The current training summary records all five validation metrics."""
+        for name in ("val_loss", "accuracy", "f1_macro", "f1_weighted", "avg_confidence"):
+            assert isinstance(validation_metrics[name], (float, int))
 
-        with open(str(summary_path)) as f:
-            summary = json.load(f)
-
-        assert "val_loss" in summary.get("best_metrics", summary)
-        assert "accuracy" in summary.get("best_metrics", summary)
-        assert "f1_macro" in summary.get("best_metrics", summary)
-        assert "f1_weighted" in summary.get("best_metrics", summary)
-        assert "avg_confidence" in summary.get("best_metrics", summary)
-
-    def test_accuracy_within_expected_range(self):
-        """Model accuracy from training is > 0.70 (real checkpoint quality check)."""
-        summary_path = Path(__file__).resolve().parent.parent.parent / "checkpoints" / "category_encoder" / "training_summary.json"
-        if not summary_path.exists():
-            pytest.skip("training_summary.json not found")
-
-        import json
-
-        with open(str(summary_path)) as f:
-            summary = json.load(f)
-
-        metrics = summary.get("best_metrics", summary)
-        accuracy = metrics.get("accuracy", 0)
+    def test_accuracy_within_expected_range(self, validation_metrics):
+        """Keep the same 0.70 quality floor across both trainers."""
+        accuracy = validation_metrics["accuracy"]
         assert accuracy >= 0.70, (
             f"Category encoder accuracy {accuracy:.3f} is below 0.70 threshold. "
             "Model may be undertrained or checkpoint is corrupted."

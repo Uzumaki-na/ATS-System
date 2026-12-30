@@ -12,7 +12,7 @@ __pycache__/
 .gitattributes
 .github/
 
-# Virtual envs
+# Virtual envs & secrets
 .env
 .env.*
 .venv/
@@ -40,18 +40,25 @@ logs/
 reports/
 mlruns/
 mlflow.db
+*.db
+*.sqlite
+*.sqlite3
 evaluation_report.*
 audit_tests/
 scripts/probes/
+design-artifacts/
+benchmarks/
 
-# Large data/artifacts
+# Private / large data & model artifacts (NEVER publish inside image layers)
 datasets/
 checkpoints/
+data/skill_db.json
 data/raw/
 data/processed/
 data/cache/
+jds/
 
-# Large file types
+# Large binary/weight file types
 **/*.pdf
 **/*.csv
 **/*.tsv
@@ -63,28 +70,30 @@ data/cache/
 **/*.pth
 **/*.ckpt
 **/*.bin
+**/*.safetensors
+**/*.onnx
 **/*.tar
 **/*.gz
 **/*.zip
 **/*.7z
 **/*.joblib
 
-# Frontend (separate Next.js build with its own node_modules) — not in backend image
+# Frontend (separate Next.js build)
 the-lab/
 node_modules/
 
-# Tests + scratch (not needed at runtime)
+# Tests + scratch
 tests/
 test-artifacts/
 
-# Agent scaffolding + tool artifacts (21MB+ of non-runtime files)
+# Agent scaffolding + tool artifacts
 .claude/
 _bmad/
 _bmad-output/
 .impeccable/
 .playwright-cli/
 
-# Generated reference docs (kept locally, not in image)
+# Non-runtime docs
 ANALYSIS_REPORT.md
 PRODUCT.md
 design.md

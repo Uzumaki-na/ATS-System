@@ -226,10 +226,16 @@ class TestTier1Scoring:
             scoring = results[0]["scoring"]
             if not cat["is_match"]:
                 pf = cat["penalty_factor"]
-                assert scoring["final_score"] <= scoring["raw_score"] * pf + 1e-6, (
-                    f"Expected final_score <= raw_score * {pf:.3f}, "
-                    f"got {scoring['final_score']:.4f} > {scoring['raw_score']:.4f} * {pf:.3f}"
-                )
+                if real_pipeline.scoring_mode == "legacy":
+                    expected = scoring["raw_score"] * pf
+                else:
+                    policy = real_pipeline.policy
+                    expected = (
+                        policy.content * results[0]["combined_score"]
+                        + policy.category * pf
+                        + policy.cross_encoder * scoring["raw_score"]
+                    )
+                assert scoring["final_score"] == pytest.approx(expected)
 
 
 # ── B-U27: _combine_and_rank ─────────────────────────────────────────
@@ -283,6 +289,17 @@ class TestRankCandidates:
         # Check sorted descending
         scores = [r.final_score for r in results]
         assert scores == sorted(scores, reverse=True)
+
+    def test_top_one_matches_full_ranking_and_breakdown(self, real_pipeline, sample_resumes, sample_job_description):
+        candidates = [{"id": f"c{i}", "text": t} for i, t in enumerate(sample_resumes)]
+        args = (sample_job_description, "INFORMATION-TECHNOLOGY", candidates)
+        full = real_pipeline.rank_candidates(*args, top_k=len(candidates))
+        short = real_pipeline.rank_candidates(*args, top_k=1)
+        assert len(short) == 1
+        assert short[0].candidate_id == full[0].candidate_id
+        assert short[0].final_score == pytest.approx(full[0].final_score)
+        for result in full:
+            assert result.score_breakdown.total == pytest.approx(result.final_score)
 
     def test_returns_all_required_fields(self, real_pipeline, sample_resumes, sample_job_description):
         """Each result has all 15+ CandidateResult fields populated."""

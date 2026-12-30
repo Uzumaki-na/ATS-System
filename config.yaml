@@ -75,7 +75,8 @@ inference:
   batch_size: 32
   num_workers: 4
   pin_memory: true
-  top_k: 50  # Number of candidates to pass from Tier 3 to Tier 2
+  top_k: 50  # Default number of final results to return
+  retrieval_k: 100  # Fixed Tier 3 shortlist size, independent of top_k (null scores all)
   threshold_score: 0.3  # Minimum score threshold for ranking
   timeout_seconds: 300  # Maximum inference time
   tier3:
@@ -95,8 +96,9 @@ inference:
     gliner_model: "urchade/gliner_medium-v2.1"  # small is marginal on full-resume text
 
 
-  # Final-score blend: "weighted" = content_overlap + category + cross_encoder
-  # (weights below). "legacy" = raw_score * penalty_factor, for A/B comparison.
+  # "weighted" uses skill Jaccard. Experimental "coverage" uses the fraction
+  # of distinct JD skills found (keyword-only content when none are detected).
+  # "legacy" = raw_score * penalty_factor, for A/B comparison.
   scoring:
     mode: "weighted"
     weights:
@@ -376,7 +378,8 @@ api:
   debug: false
   workers: 4
   cors_origins:
-    - "*"
+    - "http://localhost:3000"
+    - "http://127.0.0.1:3000"
   rate_limit: 100  # requests per minute
 
 # ============================================

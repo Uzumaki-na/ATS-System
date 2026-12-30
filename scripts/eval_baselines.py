@@ -30,7 +30,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from data.loaders import clean_resume_text, validate_category
+from data.loaders import clean_pdf_text, validate_category
 from data.pdf_processing import PDFProcessingConfig, PDFTextExtractor
 from scripts.eval_rank_pdfs import (
     MATRIX_DISTRACTORS,
@@ -158,7 +158,7 @@ def evaluate_matrix(
             for p in job_paths:
                 if n_j >= n_job:
                     break
-                t = clean_resume_text(pdf_extractor.extract(p))
+                t = clean_pdf_text(pdf_extractor.extract(p))
                 if len(t) >= min_chars:
                     docs.append(t)
                     cats.append(jc)
@@ -167,7 +167,7 @@ def evaluate_matrix(
             for p in dist_paths:
                 if n_d >= n_distractor:
                     break
-                t = clean_resume_text(pdf_extractor.extract(p))
+                t = clean_pdf_text(pdf_extractor.extract(p))
                 if len(t) >= min_chars:
                     docs.append(t)
                     cats.append(dc)

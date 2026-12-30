@@ -1,0 +1,162 @@
+{
+  "schema_version": "1.0.0",
+  "checked_at_utc": "2026-12-30T10:58:33.283301+00:00",
+  "passed": true,
+  "exit_code": 0,
+  "evidence_status": "synthetic_and_measured_only",
+  "approval_note": "Automated gate result only; does not grant human release approval.",
+  "inputs": {
+    "registry": {
+      "path": "docs/phase4/model_registry.json",
+      "size_bytes": 4533,
+      "sha256": "128d706caf8e4cced7d870909ecec916bef62101a04c7a84b6cca8463cbfc026"
+    },
+    "eval_results": {
+      "path": "docs/phase2/results.json",
+      "size_bytes": 84486,
+      "sha256": "cf5b055b1666ba783784f21a35764a531feba14b735f698c78bbe5289960c1fa"
+    },
+    "profile": {
+      "path": "docs/phase4/after.json",
+      "size_bytes": 15508,
+      "sha256": "5083b94340c1006d5a0b56d5034e7eddf968687931733ba5887750304611bdd4"
+    },
+    "baseline": {
+      "path": "docs/phase4/baseline.json",
+      "size_bytes": 15522,
+      "sha256": "764e65554ba841d3c69b52a5032b29d4d28ad316b31fb6f2247ce74e9e2def24"
+    },
+    "load_test": {
+      "path": "docs/phase4/load_test.json",
+      "size_bytes": 6759,
+      "sha256": "af0fb61480654cff0886986adba088b99bd01dede6cbf8f28131e1afa44376cc"
+    }
+  },
+  "thresholds": {
+    "max_age_days": 90.0,
+    "min_ndcg_at_5": 0.7,
+    "min_pairwise_acc": 0.65,
+    "max_hard_neg_topk_rate": 0.5,
+    "max_latency_regression_pct": 15.0,
+    "max_error_rate": 0.01,
+    "max_overload_rate": 0.25,
+    "min_health_availability_pct": 99.0,
+    "min_health_probes": 1
+  },
+  "checks": [
+    {
+      "check": "model_registry",
+      "ok": true,
+      "exit_code": 0,
+      "detail": "Validated registry artifacts, hashes, and config fingerprint.",
+      "metrics": {
+        "approval_status": "pending_human_review",
+        "evidence_summary": {
+          "synthetic": 1,
+          "measured": 1,
+          "human": 0
+        },
+        "warnings": [
+          "No human quality judgments registered (automated/synthetic evidence only)."
+        ]
+      }
+    },
+    {
+      "check": "quality_freshness",
+      "ok": true,
+      "exit_code": 0,
+      "detail": "Evaluation artifact is within max age."
+    },
+    {
+      "check": "quality_policy_and_checkpoints",
+      "ok": true,
+      "exit_code": 0,
+      "detail": "Evaluation checkpoints and scoring policy match registered models and active config."
+    },
+    {
+      "check": "quality_thresholds",
+      "ok": true,
+      "exit_code": 0,
+      "detail": "Passed quality thresholds (evidence=synthetic).",
+      "metrics": {
+        "evidence_type": "synthetic",
+        "is_human_judgment": false,
+        "ndcg_at_5": 0.890903,
+        "pairwise_accuracy": 0.815316,
+        "hard_negative_topk_rate": 0.233333
+      }
+    },
+    {
+      "check": "profile_freshness",
+      "ok": true,
+      "exit_code": 0,
+      "detail": "Performance profile is within max age."
+    },
+    {
+      "check": "performance_profile",
+      "ok": true,
+      "exit_code": 0,
+      "detail": "Measured CPU profile valid (pipeline mean=1979.55ms, pdf batch mean=362.46ms).",
+      "metrics": {
+        "pipeline_mean_ms": 1979.55,
+        "pdf_batch_mean_ms": 362.457
+      }
+    },
+    {
+      "check": "baseline_freshness",
+      "ok": true,
+      "exit_code": 0,
+      "detail": "Baseline profile is within max age."
+    },
+    {
+      "check": "baseline_identity_match",
+      "ok": true,
+      "exit_code": 0,
+      "detail": "Baseline and profile environment, workload, and model identities match."
+    },
+    {
+      "check": "parity_check",
+      "ok": true,
+      "exit_code": 0,
+      "detail": "Exact ranking/evidence and PDF parity digests match baseline."
+    },
+    {
+      "check": "latency_regression",
+      "ok": true,
+      "exit_code": 0,
+      "detail": "No latency regression (pipeline +1.1%, pdf -70.8%).",
+      "metrics": {
+        "pipeline_delta_pct": 1.1,
+        "pdf_delta_pct": -70.78,
+        "max_allowed_regression_pct": 15.0,
+        "pdf_real_delta_pct": -53.71
+      }
+    },
+    {
+      "check": "load_test_freshness",
+      "ok": true,
+      "exit_code": 0,
+      "detail": "Load test artifact is within max age."
+    },
+    {
+      "check": "load_test_gate",
+      "ok": true,
+      "exit_code": 0,
+      "detail": "Warm load test passed (n=12, ok=11, overload_rate=0.0833, error_rate=0.0000, health=100.00%).",
+      "metrics": {
+        "total_requests": 12,
+        "success_count": 11,
+        "overload_count": 1,
+        "overload_rate": 0.0833,
+        "max_overload_rate": 0.25,
+        "error_and_timeout_count": 0,
+        "error_rate": 0.0,
+        "max_error_rate": 0.01,
+        "health_probe_count": 17,
+        "health_ok_count": 17,
+        "health_availability_pct": 100.0,
+        "min_health_availability_pct": 99.0
+      }
+    }
+  ]
+}

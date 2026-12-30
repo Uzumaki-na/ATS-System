@@ -44,12 +44,21 @@ def test_lazy_package_exports_do_not_eager_import_heavy_deps():
     assert hasattr(data.pdf_processing, "PDFTextExtractor")
 
 
-def test_skill_trie_blocks_substring_and_ambiguous_aliases():
+def test_skill_trie_blocks_substring_and_ambiguous_aliases(tmp_path):
     from models.skill_trie import SkillTrie
 
     db = ROOT / "data" / "skill_db.json"
     if not db.exists():
-        pytest.skip("data/skill_db.json missing")
+        # Exercise the real automaton in CI without shipping the private dictionary.
+        db = tmp_path / "skills.json"
+        aliases = {
+            "Computer Vision": "CV", "Next.js": "next", "REST API": "rest",
+            "Spring Framework": "spring", "LESS": "less", "Monit": "monit",
+            "Terraform": "tf", "Elasticsearch": "es",
+        }
+        db.write_text(json.dumps({"skills": [
+            {"name": name, "aliases": [name, alias]} for name, alias in aliases.items()
+        ]}), encoding="utf-8")
     trie = SkillTrie(str(db))
 
     ambiguous = (
@@ -101,6 +110,7 @@ def test_pipeline_rank_candidates_does_not_mutate_top_k():
 
     p = TriadRankPipeline.__new__(TriadRankPipeline)
     p.top_k = 50
+    p.retrieval_k = 100
     p.name_to_id = {"INFORMATION-TECHNOLOGY": 20}
     p._tier3_extraction = lambda cands, jd: cands
     p._tier2_category_check = lambda cands, tid: cands

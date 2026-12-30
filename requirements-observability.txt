@@ -1,0 +1,5 @@
+# Optional OpenTelemetry dependencies for TriadRank ATS observability.
+# Base installations remain fully operational without these packages installed.
+# External exports are disabled by default (OTEL_EXPORTER_MODE=none).
+opentelemetry-api>=1.28.0,<2.0.0
+opentelemetry-sdk>=1.28.0,<2.0.0

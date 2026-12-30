@@ -1,33 +1,23 @@
 import { test, expect } from "@playwright/test";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import type { ApiRankResponse } from "../../lib/api";
 
 /* ─────────────────────────────────────────────────────────────────────────
- * Phase B — end-to-end integration + OUTPUT-CORRECTNESS gate.
+ * Full-stack integration + OUTPUT-CORRECTNESS gate.
  *
- * Fixture = datasets/resume_pdfs/INFORMATION-TECHNOLOGY/10089434.pdf — an
- * IT SYSTEMS ADMINISTRATOR (Active Directory / Azure / VMware / backup
- * infra, BSc Information Technology 2005). The sandbox's default JD is the
- * "Senior Machine Learning Engineer" sample (category ENGINEERING), so this
- * is an UNAMBIGUOUS MISMATCH: a sysadmin is not a good fit for a senior ML
- * role, and the resume contains none of the ML stack. That sharp contrast is
- * the golden ground truth — the gate exists to catch a regression that makes
- * it look correct while the underlying values are wrong.
+ * Uses the observed POST /api/rank/pdf network response as the authoritative
+ * backend payload (Phase 5 removed sessionStorage["sandbox_results"]
+ * persistence — raw JDs, resumes, and evidence stay strictly in React memory).
  *
- * Golden ground truth (read from the resume itself — the backend sees the same
- * text via pdfplumber at x/y_tolerance=2):
- *   - true role domain       : IT systems admin          → predict INFORMATION-TECHNOLOGY
- *   - JD-skill hallucination : NONE (resume has no ML stack) → expect NONE
- *   - fit verdict            : mismatch                   → expect Bad Fit, low score
- *   - experience             : IT work since Aug 2005      → expect years ∈ (0,60)
- *   - education              : BSc Information Technology  → expect "Bachelor"-bearing entry
- *
- * Bar (decided with user): HARD-FAIL gross regressions, WARN subtle known
- * upstream Tier-3 extractor limitations (SkillTrie substring false-positives,
- * education-section contamination, weighted-blend inversion). Warns log to
- * the run output; they DO NOT fail the lane. Raw payload is read from
- * sessionStorage["sandbox_results"] — the authoritative extractor output
- * BEFORE view-model mapping — so the gate inspects the real backend layer,
- * not just the rendered layer, and checks the two agree.
+ * Tests:
+ *   1. Synthetic PDF full-stack exercise (always runs when /api/health is OK):
+ *      builds a minimal valid PDF in memory (zero real applicant data, zero
+ *      external calls), checks live /categories contract, asserts /api/rank/pdf
+ *      output bounds and rendered table + Detail Modal consistency, and verifies
+ *      zero browser persistence (including across page reload).
+ *   2. Optional private fixture regression (runs only if the local dataset PDF
+ *      exists): IT sysadmin vs Senior ML Engineer mismatch ground truth.
  * ───────────────────────────────────────────────────────────────────────── */
 
 const FIXTURE = resolve(
@@ -39,31 +29,166 @@ const FIXTURE = resolve(
   "10089434.pdf",
 );
 
-// Skills the resume provably does NOT contain — the extractor must not
-// hallucinate the JD's stack onto the resume. (Any hit = gross corruption.)
+const SYNTHETIC_FILENAME = "synthetic-backend-engineer.pdf";
+const SYNTHETIC_JD = [
+  "Senior Backend Python Engineer",
+  "",
+  "Requirements:",
+  "- 3+ years of software engineering experience building backend APIs",
+  "- Proficiency in Python, SQL, PostgreSQL, Docker, and Kubernetes",
+  "- Experience with Linux, Git, and automated CI/CD pipelines",
+  "",
+  "Education:",
+  "- Bachelor of Science in Computer Science or related field",
+].join("\n");
+
+const SYNTHETIC_RESUME_LINES = [
+  "Synthetic Software Engineer Candidate",
+  "Summary: Backend software engineer with 5 years of experience building APIs and distributed services.",
+  "Experience: 2021 - 2026 Senior Backend Engineer, Example Cloud Systems",
+  "Designed Python FastAPI microservices, PostgreSQL schemas, Docker containers, and Kubernetes deployments.",
+  "Built automated CI/CD pipelines, SQL analytics queries, and observability dashboards for backend services.",
+  "Skills: Python, FastAPI, SQL, PostgreSQL, Docker, Kubernetes, Linux, Git, PySpark",
+  "Education: Bachelor of Science in Computer Science, Example State University, 2017 - 2021",
+];
+
+function buildSyntheticPdf(lines: string[]): Buffer {
+  const escapePdfText = (value: string) =>
+    value.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+
+  const contentLines = [
+    "BT",
+    "/F1 11 Tf",
+    "50 750 Td",
+    "15 TL",
+    ...lines.map((line, i) => `${i === 0 ? "" : "T* "}(${escapePdfText(line)}) Tj`),
+    "ET",
+  ].join("\n");
+
+  const objects = [
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n",
+    `4 0 obj\n<< /Length ${Buffer.byteLength(contentLines, "utf8")} >>\nstream\n${contentLines}\nendstream\nendobj\n`,
+    "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+  ];
+
+  let body = "%PDF-1.4\n";
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(body, "utf8"));
+    body += obj;
+  }
+  const xrefOffset = Buffer.byteLength(body, "utf8");
+  body += `xref\n0 ${objects.length + 1}\n`;
+  body += "0000000000 65535 f \n";
+  for (let i = 1; i < offsets.length; i++) {
+    body += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  }
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  return Buffer.from(body, "utf8");
+}
+
+// Skills the optional fixture resume provably does NOT contain.
 const FORBIDDEN_HALLUCINATION = [
   "Python", "PyTorch", "TensorFlow", "scikit-learn",
   "Kubernetes", "Docker", "MLflow",
 ];
 
-// Known SkillTrie Aho-Corasick substring false-positives observed on THIS
-// resume (extractor-quality limitation, NOT an integration regression) —
-// warn only. These arise from word-prefix/substring matches in the trie.
+// Known SkillTrie Aho-Corasick substring false-positives observed on the optional
+// fixture resume (extractor-quality limitation, NOT an integration regression).
 const KNOWN_SUBSTRING_JUNK = [
   "Lysis", "Syman", "Monit", "STATISTICA", "LESS", "NDepend", "Tadoma",
 ];
 
-// Categories the backend does NOT have — the old mock-data.ts shipped these
-// 16 dead names; the runtime /categories fetch must surface only the real 24.
+// Categories the backend does NOT have — legacy mock-data.ts shipped these.
 const DEAD_CATEGORY_NAMES = [
   "MARKETING", "EDUCATION", "LEGAL", "REAL-ESTATE", "RESTAURANT",
   "TRANSPORTATION", "ADMINISTRATIVE", "ARCHITECTURE", "CREATIVE-ARTS",
   "CUSTOMER-SERVICE",
 ];
 
+async function assertNoBrowserPersistence(page: import("@playwright/test").Page) {
+  await expect(page.getByText(/In-memory run · not persisted/i)).toBeVisible();
+  const storage = await page.evaluate(() => ({
+    sandboxResults: sessionStorage.getItem("sandbox_results"),
+    // Exclude Next.js dev-server internal channel keys (never present in `next start`).
+    appSessionKeys: Object.keys(sessionStorage).filter(
+      (key) => !key.startsWith("__next_debug_channel:"),
+    ),
+    localKeys: Object.keys(localStorage),
+  }));
+  expect(storage.sandboxResults, "sandbox_results must never be written").toBeNull();
+  expect(storage.appSessionKeys, "sessionStorage must have no app keys").toEqual([]);
+  expect(storage.localKeys, "localStorage must stay empty").toEqual([]);
+}
+
+async function assertRenderedMatchesResponse(
+  page: import("@playwright/test").Page,
+  raw: ApiRankResponse,
+) {
+  const cand = raw.results[0];
+  const dispScore = (Math.round(cand.final_score * 10_000) / 10_000).toFixed(4);
+  const dispSO = Math.round(Math.min(1, Math.max(0, cand.skill_overlap)) * 100);
+  const dispExp = cand.experience_years > 0 ? `${cand.experience_years}y` : "Unknown";
+
+  const headerTexts = (await page.locator("table thead th").allTextContents()).map((s) =>
+    s.replace(/[↑↓]/g, "").trim().toLowerCase(),
+  );
+  const col = (name: string) => {
+    const idx = headerTexts.findIndex((h) => h.includes(name));
+    expect(idx, `expected column header containing "${name}"`).toBeGreaterThanOrEqual(0);
+    return idx;
+  };
+
+  const row = page.locator("table tbody tr").first();
+  await expect(row).toBeVisible();
+  await expect(row.locator("td").nth(0).locator('input[type="checkbox"]')).toBeVisible();
+  await expect(row.locator("td").nth(col("score"))).toContainText(dispScore);
+  await expect(row.locator("td").nth(col("label"))).toContainText(cand.label);
+  await expect(row.locator("td").nth(col("category"))).toContainText(cand.category.predicted);
+  await expect(row.locator("td").nth(col("match"))).toContainText(cand.category.match ? /✓/ : /✗/);
+  await expect(row.locator("td").nth(col("skill overlap"))).toContainText(`${dispSO}%`);
+  await expect(row.locator("td").nth(col("est. experience"))).toContainText(dispExp);
+  await expect(
+    page.getByText(`Batch time ${raw.processing_time_seconds.toFixed(2)}s`, { exact: false }),
+  ).toBeVisible();
+
+  await row.click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg.getByText(/Candidate Detail/i)).toBeVisible();
+  await expect(dlg.getByText(dispScore)).toBeVisible();
+  const verdictPill = dlg.locator("span.inline-block.font-mono.font-semibold", {
+    hasText: cand.label,
+  });
+  await expect(verdictPill).toBeVisible();
+  await expect(dlg.getByText(cand.category.predicted, { exact: true }).first()).toBeVisible();
+  await expect(
+    dlg.getByText(cand.category.match ? /✓\s*Matched/ : /✗\s*Mismatched/),
+  ).toBeVisible();
+  if (cand.penalty_factor != null) {
+    await expect(dlg.getByText(`Category factor · ${cand.penalty_factor.toFixed(4)}`)).toBeVisible();
+  }
+  if (cand.score_breakdown) {
+    await expect(dlg.getByText("Score contributions")).toBeVisible();
+    let total = 0;
+    for (const component of cand.score_breakdown.components) {
+      total += component.contribution;
+      expect(component.value * component.weight).toBeCloseTo(component.contribution, 8);
+      await expect(
+        dlg.getByText(
+          `${component.value.toFixed(4)} × ${component.weight.toFixed(4)} = ${component.contribution.toFixed(4)}`,
+        ),
+      ).toBeVisible();
+    }
+    expect(total).toBeCloseTo(cand.final_score, 4);
+  }
+  await expect(dlg.getByText(`Extracted Skills (${cand.skills.length})`)).toBeVisible();
+}
+
 test.describe("sandbox → results: integration + output correctness", () => {
   test.beforeEach(async ({ request }) => {
-    // Full-stack precondition: Docker backend reachable THROUGH the proxy.
+    // Full-stack precondition: backend reachable THROUGH the Next streaming proxy.
     // Skip cleanly if down — a missing stack must not masquerade as a code bug.
     let healthy = false;
     try {
@@ -74,24 +199,107 @@ test.describe("sandbox → results: integration + output correctness", () => {
     }
     test.skip(
       !healthy,
-      "Backend unhealthy at /api/health — start the Docker backend on :8000 before running e2e.",
+      "Backend unhealthy at /api/health — start the backend on loopback before running e2e.",
     );
   });
 
-  test("sysadmin resume vs Senior-ML-Engineer JD → correct mismatch verdict + sane outputs", async ({ page }) => {
+  test("synthetic PDF resume → live /api/rank/pdf response + rendered UI + zero persistence", async ({ page }) => {
+    const externalRequests: string[] = [];
+    page.on("request", (req) => {
+      const url = req.url();
+      if (/^https?:\/\//i.test(url)) {
+        const host = new URL(url).hostname;
+        if (host !== "127.0.0.1" && host !== "localhost" && host !== "[::1]") {
+          externalRequests.push(url);
+        }
+      }
+    });
+
+    await page.goto("/sandbox", { waitUntil: "domcontentloaded" });
+    const initBtn = page.getByRole("button", { name: /Initialize Inference/i });
+    await expect(initBtn).toBeVisible();
+
+    // Runtime categories: 24 real, incl. IT/ENGINEERING, excl. dead mock names.
+    const combobox = page.getByRole("combobox");
+    await combobox.click();
+    const options = page.getByRole("option");
+    await expect(options).toHaveCount(24, { timeout: 10_000 });
+    const optTexts = (await options.allTextContents()).map((s) => s.trim());
+    expect(optTexts).toContain("ENGINEERING");
+    expect(optTexts).toContain("INFORMATION-TECHNOLOGY");
+    for (const dead of DEAD_CATEGORY_NAMES) {
+      expect(optTexts, `dead mock category must not be offered: ${dead}`).not.toContain(dead);
+    }
+    await page.keyboard.press("Escape");
+
+    // Fill synthetic JD and upload synthetic PDF built in memory.
+    await page.getByLabel("Job Description").fill(SYNTHETIC_JD);
+    await page.locator('input[type="file"]').setInputFiles({
+      name: SYNTHETIC_FILENAME,
+      mimeType: "application/pdf",
+      buffer: buildSyntheticPdf(SYNTHETIC_RESUME_LINES),
+    });
+    await expect(page.getByText(SYNTHETIC_FILENAME)).toBeVisible();
+
+    // Observe the authoritative /api/rank/pdf response directly (no sessionStorage).
+    const rankResponsePromise = page.waitForResponse(
+      (res) => res.url().includes("/api/rank/pdf") && res.request().method() === "POST",
+      { timeout: 60_000 },
+    );
+    await initBtn.click();
+    const rankResponse = await rankResponsePromise;
+    expect(rankResponse.ok(), `/api/rank/pdf failed with HTTP ${rankResponse.status()}`).toBe(true);
+    const raw = (await rankResponse.json()) as ApiRankResponse;
+    await page.waitForURL("**/results**", { timeout: 30_000 });
+
+    // Contract & bounds assertions on observed response.
+    expect(raw.results.length, "one synthetic candidate returned").toBe(1);
+    const cand = raw.results[0];
+    expect(cand.candidate_id).toBe(SYNTHETIC_FILENAME);
+    expect(["Good Fit", "Potential Fit", "Bad Fit"]).toContain(cand.label);
+    const lp = cand.label_probabilities;
+    for (const v of Object.values(lp)) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
+    expect(lp.good_fit + lp.potential_fit + lp.bad_fit).toBeCloseTo(1, 2);
+    for (const k of ["skill_overlap", "keyword_overlap", "final_score", "raw_score"] as const) {
+      expect(cand[k], `${k} ∈ [0,1]`).toBeGreaterThanOrEqual(0);
+      expect(cand[k], `${k} ∈ [0,1]`).toBeLessThanOrEqual(1);
+    }
+    expect(cand.category.confidence).toBeGreaterThanOrEqual(0);
+    expect(cand.category.confidence).toBeLessThanOrEqual(1);
+    expect(cand.processing_time).toBeGreaterThan(0);
+    if (raw.documents?.length) {
+      expect(raw.documents[0].status).toBe("ranked");
+      expect(raw.documents[0].document_id).toBe(cand.document_id);
+    }
+
+    // Rendered table + detail modal agree with the observed API response.
+    await assertRenderedMatchesResponse(page, raw);
+    await page.keyboard.press("Escape");
+
+    // Zero browser persistence (and refresh clears the in-memory run).
+    await assertNoBrowserPersistence(page);
+    expect(externalRequests, "synthetic full-stack test must make zero external calls").toEqual([]);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByText(/No ranking results in memory/i)).toBeVisible();
+  });
+
+  test("sysadmin resume vs Senior-ML-Engineer JD → correct mismatch verdict + sane outputs (optional fixture)", async ({ page }) => {
+    test.skip(!existsSync(FIXTURE), "Optional private fixture PDF is not present locally.");
     const warnings: string[] = [];
 
     /* ── 1. Sandbox loads ─────────────────────────────────────────────── */
-    await page.goto("/sandbox");
+    await page.goto("/sandbox", { waitUntil: "domcontentloaded" });
     const initBtn = page.getByRole("button", { name: /Initialize Inference/i });
     await expect(initBtn).toBeVisible();
 
     /* ── 2. Runtime categories: 24 real, incl. IT, excl. the dead names ── */
     await page.getByRole("combobox").click();
     const options = page.getByRole("option");
-    await expect(options.first()).toBeVisible();
+    await expect(options).toHaveCount(24, { timeout: 10_000 });
     const optTexts = (await options.allTextContents()).map((s) => s.trim());
-    expect(optTexts.length, "backend exposes exactly 24 categories").toBe(24);
     expect(optTexts).toContain("INFORMATION-TECHNOLOGY");
     for (const dead of DEAD_CATEGORY_NAMES) {
       expect(optTexts, `dead mock category must not be offered: ${dead}`).not.toContain(dead);
@@ -107,33 +315,30 @@ test.describe("sandbox → results: integration + output correctness", () => {
     await page.locator('input[type="file"]').setInputFiles(FIXTURE);
     await expect(page.getByText("10089434.pdf")).toBeVisible();
 
-    /* ── 5. Run inference → land on /results ───────────────────────────── */
+    /* ── 5. Run inference & observe /api/rank/pdf directly ─────────────── */
+    const rankResponsePromise = page.waitForResponse(
+      (res) => res.url().includes("/api/rank/pdf") && res.request().method() === "POST",
+      { timeout: 60_000 },
+    );
     await initBtn.click();
-    await page.waitForURL("**/results**", { timeout: 60_000 });
+    const rankResponse = await rankResponsePromise;
+    expect(rankResponse.ok(), `/api/rank/pdf failed with HTTP ${rankResponse.status()}`).toBe(true);
+    const raw = (await rankResponse.json()) as ApiRankResponse;
+    await page.waitForURL("**/results**", { timeout: 30_000 });
 
-    /* ── 6. Read the authoritative raw payload from sessionStorage ─────── */
-    const raw = await page.evaluate(() => {
-      const s = sessionStorage.getItem("sandbox_results");
-      return s ? JSON.parse(s) : null;
-    });
-    expect(raw, "sandbox_results must be written before navigating to /results").toBeTruthy();
     expect(raw.results.length, "at least one candidate returned").toBeGreaterThanOrEqual(1);
     const cand = raw.results[0];
 
     /* ═════════════════════════════════════════════════════════════════════
-     *  RAW OUTPUT CORRECTNESS — the "is the value actually right" gate
+     *  RAW OUTPUT CORRECTNESS — observed /api/rank/pdf payload
      * ═════════════════════════════════════════════════════════════════════ */
-
     expect(cand.candidate_id, "candidate_id is the uploaded filename (API contract)").toBe("10089434.pdf");
-
-    // (a) Mismatch verdict — a sysadmin must NOT be a Good Fit for Sr ML Eng.
     expect(["Good Fit", "Potential Fit", "Bad Fit"]).toContain(cand.label);
     expect(cand.label, "sysadmin vs Sr ML Eng must not read 'Good Fit'").not.toBe("Good Fit");
     expect(cand.final_score, "final_score capped to [0,1], low for mismatch").toBeLessThan(0.5);
 
-    // (b) Label probabilities: valid range, sum ~1, NOT uniform (model not collapsed).
     const lp = cand.label_probabilities;
-    for (const v of Object.values(lp) as number[]) {
+    for (const v of Object.values(lp)) {
       expect(v).toBeGreaterThanOrEqual(0);
       expect(v).toBeLessThanOrEqual(1);
     }
@@ -142,88 +347,52 @@ test.describe("sandbox → results: integration + output correctness", () => {
       lp.good_fit,
     );
 
-    // (c) Category encoder accurate on this fixture — predicted IT, high confidence.
     expect(cand.category.predicted, "sysadmin resume → predicted IT").toBe("INFORMATION-TECHNOLOGY");
     expect(cand.category.confidence, "category confidence high on a prototypical IT resume").toBeGreaterThan(0.9);
     expect(cand.category.match, "ENGINEERING JD ≠ IT resume → match false").toBe(false);
 
-    // (d) Overlap + score bounds.
-    for (const k of ["skill_overlap", "keyword_overlap", "final_score", "raw_score"]) {
+    for (const k of ["skill_overlap", "keyword_overlap", "final_score", "raw_score"] as const) {
       expect(cand[k], `${k} ∈ [0,1]`).toBeGreaterThanOrEqual(0);
       expect(cand[k], `${k} ∈ [0,1]`).toBeLessThanOrEqual(1);
     }
 
-    // (e) Experience + processing time real, not degenerate defaults.
     expect(cand.experience_years, "years > 0 (Aug-2005 start)").toBeGreaterThan(0);
     expect(cand.experience_years, "years < 60 (sanity ceiling)").toBeLessThan(60);
     expect(cand.processing_time, "processing_time > 0").toBeGreaterThan(0);
 
-    // (f) Education non-empty and "Bachelor"-bearing (it IS a BSc IT).
     expect(cand.education.length, "education entries returned").toBeGreaterThan(0);
     expect(
-      cand.education.some((e: string) => /bachelor/i.test(e)),
+      cand.education.some((e) => /bachelor/i.test(e)),
       "at least one education entry mentions a Bachelor's degree",
     ).toBe(true);
 
-    // (g) Skills: many surfaced, well-formed, NO JD-stack hallucination.
     expect(cand.skills.length, "SkillTrie should surface many skills on a verbose resume").toBeGreaterThan(20);
     for (const s of cand.skills) {
       expect(s.trim().length, `no degenerate/whitespace skill token: ${JSON.stringify(s)}`).toBeGreaterThanOrEqual(2);
     }
-    const lower = cand.skills.map((s: string) => s.toLowerCase());
+    const lower = cand.skills.map((s) => s.toLowerCase());
     for (const h of FORBIDDEN_HALLUCINATION) {
       expect(
         lower,
         `must NOT hallucinate a JD skill the resume provably lacks: ${h}`,
       ).not.toContain(h.toLowerCase());
     }
+    if (raw.documents?.length) {
+      expect(raw.documents[0].status).toBe("ranked");
+      expect(raw.documents[0].document_id).toBe(cand.document_id);
+    }
 
     /* ═════════════════════════════════════════════════════════════════════
-     *  RENDERED CONSISTENCY — table displays the raw values (no drift)
+     *  RENDERED CONSISTENCY + ZERO PERSISTENCE
      * ═════════════════════════════════════════════════════════════════════ */
-    const dispScore = (Math.round(cand.final_score * 10_000) / 10_000).toFixed(4);
-    const dispSO = Math.round(Math.min(1, Math.max(0, cand.skill_overlap)) * 100);
-    const dispExp = Math.round(cand.experience_years);
-    const dispMs = Math.round(cand.processing_time * 1000);
-
-    const row = page.locator("table tbody tr").first();
-    await expect(row).toBeVisible();
-    await expect(row.locator("td").nth(1)).toContainText(dispScore);
-    await expect(row.locator("td").nth(2)).toContainText(cand.label);
-    await expect(row.locator("td").nth(3)).toContainText("INFORMATION-TECHNOLOGY");
-    await expect(row.locator("td").nth(4)).toContainText(/✗/); // ✗ for mismatch
-    await expect(row.locator("td").nth(5)).toContainText(`${dispSO}%`);
-    await expect(row.locator("td").nth(6)).toContainText(`${dispExp}y`);
-    await expect(row.locator("td").nth(7)).toContainText(`${dispMs}ms`);
-
-    /* ═════════════════════════════════════════════════════════════════════
-     *  DETAIL MODAL — same numbers + penalty + extraction detail
-     * ═════════════════════════════════════════════════════════════════════ */
-    await row.click();
-    const dlg = page.getByRole("dialog");
-    await expect(dlg.getByText(/Candidate Detail/i)).toBeVisible();
-    await expect(dlg.getByText(dispScore)).toBeVisible();
-    // The label string renders twice in the modal — as the colored verdict
-    // pill (LabelBadge, span.inline-block.font-mono.font-semibold) AND as a
-    // bare <span> in the static "Label Probabilities" legend. Scope to the
-    // pill's class signature so we assert the authoritative verdict render,
-    // not the always-present legend row. (Score span lacks inline-block;
-    // skill chips lack font-semibold → pill is the unique triple match.)
-    const verdictPill = dlg.locator(
-      "span.inline-block.font-mono.font-semibold",
-      { hasText: cand.label },
-    );
-    await expect(verdictPill).toBeVisible();
-    await expect(dlg.getByText("INFORMATION-TECHNOLOGY")).toBeVisible();
-    await expect(dlg.getByText(/✗\s*Mismatched/)).toBeVisible(); // ✓/✗ Mismatched
-    await expect(dlg.getByText("Category mismatch")).toBeVisible();
-    await expect(dlg.getByText(/x0\.50/)).toBeVisible();
-    await expect(dlg.getByText(`Extracted Skills (${cand.skills.length})`)).toBeVisible();
+    await assertRenderedMatchesResponse(page, raw);
+    await page.keyboard.press("Escape");
+    await assertNoBrowserPersistence(page);
 
     /* ═════════════════════════════════════════════════════════════════════
      *  WARNINGS — known upstream extractor limitations (log, don't fail)
      * ═════════════════════════════════════════════════════════════════════ */
-    const junkFound = cand.skills.filter((s: string) => KNOWN_SUBSTRING_JUNK.includes(s));
+    const junkFound = cand.skills.filter((s) => KNOWN_SUBSTRING_JUNK.includes(s));
     if (junkFound.length) {
       warnings.push(
         `SkillTrie substring false-positives (extractor limitation, NOT integration bug): ${junkFound.join(", ")}`,
@@ -232,11 +401,6 @@ test.describe("sandbox → results: integration + output correctness", () => {
     if (cand.education[0] && !/bachelor/i.test(cand.education[0])) {
       warnings.push(
         `education[0] is a job-duty blob, not the degree (extractor education-segmentation weakness): "${String(cand.education[0]).slice(0, 60)}…"`,
-      );
-    }
-    if (cand.final_score > cand.raw_score + 1e-9) {
-      warnings.push(
-        `final_score ${cand.final_score} > raw_score ${cand.raw_score} despite a category-mismatch penalty (weighted-blend inversion — investigate separately)`,
       );
     }
     if (warnings.length) {

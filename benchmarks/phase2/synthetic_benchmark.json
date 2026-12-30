@@ -1,0 +1,736 @@
+{
+  "schema_version": "1.0.0",
+  "benchmark_id": "triadrank-phase2-synthetic-v1",
+  "description": "Synthetic fine-grained within-category graded-relevance benchmark (6 queries across 5 categories, 10 candidates per query = 60 pairs). Contains zero real personal data and zero human judgments.",
+  "source": "synthetic_authored",
+  "is_human_judgment": false,
+  "provenance": {
+    "created_by": "phase2_implementation",
+    "human_adjudicated": false,
+    "contains_private_data": false,
+    "annotator_count": 0,
+    "notes": "Authored synthetic test suite for reproducible offline regression, ablation, and counterfactual sensitivity analysis. Never treat these grades as human judgments."
+  },
+  "grade_scale": {
+    "0": "Not relevant / hard negative (wrong sub-role, keyword-stuffed unrelated profile, or cross-category mismatch)",
+    "1": "Weak or adjacent fit (limited transferable skills, missing most role-specific tools and responsibilities)",
+    "2": "Partial fit (same domain with meaningful overlap, missing one or more major requirements or depth)",
+    "3": "Strong fit (direct sub-role experience, core tools, responsibilities, and delivery evidence)"
+  },
+  "queries": [
+    {
+      "query_id": "it_backend_python",
+      "job_category": "INFORMATION-TECHNOLOGY",
+      "subrole": "Senior Backend Python Engineer",
+      "job_description": "Senior Backend Python Engineer. Design and operate high-throughput REST APIs and asynchronous microservices using Python 3, FastAPI or Django, PostgreSQL, Redis, and Celery. Own database schema migrations, indexing, query optimization, Docker containerization, Kubernetes deployments, CI/CD pipelines, and pytest automated testing. Collaborate with product and frontend engineers on API contracts, observability (Prometheus, Grafana), and production incident response. Requirements: 4+ years backend Python engineering, strong SQL, distributed systems fundamentals, and cloud deployment experience (AWS or GCP).",
+      "required_skills": ["Python", "FastAPI", "Django", "PostgreSQL", "Redis", "Celery", "Docker", "Kubernetes", "CI/CD", "pytest", "AWS"],
+      "candidates": [
+        {
+          "candidate_id": "it_py_01",
+          "resume_text": "Jordan Patel\nEmail: jordan.patel@example.test | Phone: +1-555-0101\nSummary: Senior Backend Python Engineer with 6 years building production REST APIs and distributed services.\nSkills: Python, FastAPI, Django, PostgreSQL, Redis, Celery, Docker, Kubernetes, AWS, CI/CD, pytest, Prometheus, Grafana.\nExperience:\n- Senior Backend Engineer, Northwind APIs (2022 - Present): Led FastAPI microservices handling 18k RPS backed by PostgreSQL and Redis caching; implemented Celery task queues, Kubernetes autoscaling, and GitHub Actions CI/CD with 92% pytest coverage.\n- Python Developer, Harbor Logistics (2020 - 2022): Built Django REST APIs, optimized slow SQL queries with composite indexes, managed Alembic migrations, and led on-call incident response.\nEducation: B.S. in Computer Science, State University (2019).",
+          "relevance_grade": 3,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "strong_fit",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "Senior Backend Python Engineer",
+          "rationale": "Direct 6-year match on FastAPI, Django, PostgreSQL, Redis, Celery, Docker, Kubernetes, pytest, CI/CD, and observability."
+        },
+        {
+          "candidate_id": "it_py_02",
+          "resume_text": "Morgan Chen\nEmail: morgan.chen@example.test | Phone: +1-555-0102\nSummary: Staff-track Python platform engineer specializing in asynchronous backend APIs and cloud reliability.\nSkills: Python 3, FastAPI, SQLAlchemy, PostgreSQL, Redis, Celery, Docker, Kubernetes, Terraform, GCP, pytest, OpenTelemetry.\nExperience:\n- Backend Software Engineer, Crestline Data (2021 - Present): Architected Python FastAPI ingestion and billing APIs on GCP GKE; tuned PostgreSQL partitioning and connection pooling; built Grafana dashboards and automated pytest integration suites.\n- Software Engineer, Pinecrest Tech (2019 - 2021): Maintained Django services, RabbitMQ/Celery workers, and containerized CI/CD releases.\nEducation: M.S. in Software Engineering, Metro Institute (2019).",
+          "relevance_grade": 3,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "strong_fit",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "Python Platform Engineer",
+          "rationale": "Direct backend Python microservices experience covering nearly every requirement including GCP Kubernetes and PostgreSQL tuning."
+        },
+        {
+          "candidate_id": "it_py_03",
+          "resume_text": "Taylor Brooks\nEmail: taylor.brooks@example.test | Phone: +1-555-0103\nSummary: Full-stack developer working primarily with Flask APIs and React frontends.\nSkills: Python, Flask, PostgreSQL, Docker, REST APIs, React, TypeScript, pytest, Git.\nExperience:\n- Software Engineer, Lantern Apps (2022 - Present): Built internal Flask endpoints over PostgreSQL and React dashboards; wrote pytest unit tests and Dockerfiles for staging environments.\n- Junior Developer, Brightleaf Media (2020 - 2022): Supported WordPress migrations and small Python automation scripts.\nEducation: B.S. in Information Systems, Valley College (2020).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "Full-Stack Flask/React Developer",
+          "rationale": "Relevant Python/PostgreSQL/Docker/pytest overlap, but lacks FastAPI/Django, Celery, Redis, Kubernetes, and deep distributed systems scale."
+        },
+        {
+          "candidate_id": "it_py_04",
+          "resume_text": "Casey Rivera\nEmail: casey.rivera@example.test | Phone: +1-555-0104\nSummary: Data engineer building batch ETL workflows and occasional internal Python services.\nSkills: Python, Apache Airflow, SQL, PostgreSQL, pandas, Spark, Docker, AWS S3, pytest.\nExperience:\n- Data Engineer, Riverbend Retail (2021 - Present): Developed Airflow DAGs in Python loading warehouse tables in PostgreSQL and Redshift; exposed two read-only FastAPI status endpoints; Dockerized batch jobs on AWS.\n- Analyst, Summit Supply (2019 - 2021): Wrote SQL reports and Python cleanup scripts.\nEducation: B.S. in Applied Mathematics, Lakeview University (2019).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "Data Engineer",
+          "rationale": "Strong Python, SQL, PostgreSQL, Docker, and AWS fundamentals, but experience is batch ETL rather than high-throughput API microservices."
+        },
+        {
+          "candidate_id": "it_py_05",
+          "resume_text": "Devon Shah\nEmail: devon.shah@example.test | Phone: +1-555-0105\nSummary: Backend engineer transitioning from Java Spring Boot to Python microservices.\nSkills: Java, Spring Boot, Python, PostgreSQL, Redis, Docker, Kubernetes, CI/CD, JUnit, REST APIs.\nExperience:\n- Backend Engineer, Meridian Payments (2020 - Present): Built high-throughput Java microservices with PostgreSQL, Redis, Docker, and Kubernetes; recently authored two internal Python helper APIs and GitLab CI pipelines.\nEducation: B.S. in Computer Engineering, Ridgeway University (2020).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "Java Backend Engineer",
+          "rationale": "Strong distributed backend, PostgreSQL, Redis, Kubernetes, and CI/CD experience, but primary production language is Java rather than Python."
+        },
+        {
+          "candidate_id": "it_py_06",
+          "resume_text": "Avery Kim\nEmail: avery.kim@example.test | Phone: +1-555-0106\nSummary: Junior QA automation engineer writing Python browser tests and bug reports.\nSkills: Python, Selenium, pytest, Jira, Postman, Git, basic SQL.\nExperience:\n- QA Automation Engineer, CedarSoft (2023 - Present): Maintained Selenium UI test suites in Python and pytest; verified REST API responses in Postman; logged defects for backend engineers.\nEducation: B.S. in Computer Science, Oakridge College (2023).",
+          "relevance_grade": 1,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "weak_adjacent",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "QA Automation Engineer",
+          "rationale": "Uses Python and pytest in software delivery, but only 1-2 years experience and no backend API design, PostgreSQL operations, or cloud infra."
+        },
+        {
+          "candidate_id": "it_py_07",
+          "resume_text": "Riley Alvarez\nEmail: riley.alvarez@example.test | Phone: +1-555-0107\nSummary: Academic research assistant using Python notebooks for simulation scripts.\nSkills: Python, NumPy, SciPy, Matplotlib, Jupyter, Linux, Bash.\nExperience:\n- Graduate Research Assistant, Physics Dept (2022 - 2024): Wrote numerical simulations in Python scripts, plotted experimental results, and maintained shared Linux lab workstations.\nEducation: M.S. in Physics, Midlands University (2024).",
+          "relevance_grade": 1,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "weak_adjacent",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "Scientific Computing Research Assistant",
+          "rationale": "Solid Python coding base, but lacks web APIs, SQL databases, testing frameworks, containers, and production backend engineering."
+        },
+        {
+          "candidate_id": "it_py_08",
+          "resume_text": "Samir Haddad\nEmail: samir.haddad@example.test | Phone: +1-555-0108\nSummary: Network Administrator managing enterprise campus routing, switching, and firewalls.\nSkills: Cisco IOS, OSPF, BGP, VLAN, VPN, Palo Alto Firewalls, SolarWinds, TCP/IP, CCNA, Wireshark.\nExperience:\n- Network Administrator, Ironbridge Healthcare (2019 - Present): Operated redundant Cisco core routers, configured BGP failover across three branches, managed VPN concentrators, and monitored packet loss with SolarWinds.\nEducation: B.S. in Network Engineering, Technical College (2018).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_same_category",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "Network Administrator",
+          "rationale": "Same IT category (no category penalty) but completely different sub-role focused on routing and firewalls rather than backend Python engineering."
+        },
+        {
+          "candidate_id": "it_py_09",
+          "resume_text": "Jamie Foster\nEmail: jamie.foster@example.test | Phone: +1-555-0109\nSummary: Motivated candidate seeking any role. Keywords: Python, FastAPI, Django, PostgreSQL, Redis, Celery, Docker, Kubernetes, CI/CD, pytest, AWS, microservices.\nSkills: Python, FastAPI, Django, PostgreSQL, Redis, Celery, Docker, Kubernetes, CI/CD, pytest, AWS, Excel, Point of Sale.\nExperience:\n- Shift Supervisor, Harborview Coffee (2020 - Present): Managed morning register shifts, inventory counts, espresso machine calibration, and staff scheduling across 6 baristas.\n- Retail Associate, Corner Mart (2018 - 2020): Assisted customers with returns and stocked shelves.\nEducation: High School Diploma (2018).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_keyword_stuffed",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "Keyword-Stuffed Retail Profile",
+          "rationale": "Classic keyword-stuffing hard negative repeating exact JD skills with zero substantive engineering work history."
+        },
+        {
+          "candidate_id": "it_py_10",
+          "resume_text": "Quinn Okafor\nEmail: quinn.okafor@example.test | Phone: +1-555-0110\nSummary: Technical Recruiter hiring software engineers for cloud and backend teams.\nSkills: Technical Recruiting, Sourcing, LinkedIn Recruiter, ATS, Interview Coordination, Python screening, Kubernetes job descriptions, Offer Negotiation.\nExperience:\n- Technical Recruiter, TalentBridge Partners (2020 - Present): Partnered with engineering managers to hire 45 backend Python, Django, and AWS engineers; screened resumes for PostgreSQL and Docker keywords and closed offers.\nEducation: B.A. in Psychology, Bayview College (2019).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_cross_category",
+          "true_category": "HUMAN-RESOURCES",
+          "role_tag": "Technical Recruiter",
+          "rationale": "Cross-category HR profile that mentions Python/Django/AWS/Docker purely in a recruiting context rather than software engineering."
+        }
+      ]
+    },
+    {
+      "query_id": "it_dba_postgres",
+      "job_category": "INFORMATION-TECHNOLOGY",
+      "subrole": "Database Administrator (PostgreSQL / SQL Server)",
+      "job_description": "Database Administrator (DBA). Administer production PostgreSQL and Microsoft SQL Server clusters with high availability, replication, automated backups, and point-in-time recovery. Perform query execution plan analysis, indexing strategies, vacuum and statistics tuning, schema migration reviews, capacity planning, role-based access control, and security auditing. Automate operational runbooks using Bash or PowerShell and monitor database health with pg_stat_statements, Prometheus, or SolarWinds. Requirements: 4+ years hands-on relational DBA experience, T-SQL or PL/pgSQL, failover testing, and disaster recovery drills.",
+      "required_skills": ["PostgreSQL", "SQL Server", "Replication", "Backup", "Recovery", "T-SQL", "Indexing", "High Availability", "Bash", "PowerShell"],
+      "candidates": [
+        {
+          "candidate_id": "it_dba_01",
+          "resume_text": "Drew Navarro\nEmail: drew.navarro@example.test | Phone: +1-555-0201\nSummary: Senior Database Administrator with 7 years operating mission-critical PostgreSQL and SQL Server databases.\nSkills: PostgreSQL, SQL Server, AlwaysOn, Streaming Replication, pgBackRest, T-SQL, PL/pgSQL, Indexing, Query Tuning, PowerShell, Bash, Prometheus.\nExperience:\n- Senior DBA, Clearwater Financial Tech (2021 - Present): Managed 40+ TB PostgreSQL and SQL Server AlwaysOn clusters, ran quarterly disaster recovery drills, reduced p99 query latency 62% via indexing and autovacuum tuning, and automated backups with pgBackRest and Bash.\n- Database Administrator, Harbor Health (2018 - 2021): Wrote T-SQL maintenance jobs, configured RBAC audits, and led failover testing.\nEducation: B.S. in Information Technology, Harbor University (2017).",
+          "relevance_grade": 3,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "strong_fit",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "Senior PostgreSQL/SQL Server DBA",
+          "rationale": "Exact match on both engines, HA replication, PITR backups, indexing, query plans, T-SQL/PL/pgSQL, Bash/PowerShell, and DR drills."
+        },
+        {
+          "candidate_id": "it_dba_02",
+          "resume_text": "Skyler Mensah\nEmail: skyler.mensah@example.test | Phone: +1-555-0202\nSummary: Production DBA focused on PostgreSQL high availability, replication, and SQL Server migrations.\nSkills: PostgreSQL, SQL Server, Patroni, Replication, Backup and Recovery, pg_stat_statements, Indexing, Vacuum Tuning, Bash, Ansible, Security Auditing.\nExperience:\n- Lead Database Administrator, Northport Commerce (2020 - Present): Maintained Patroni-based PostgreSQL HA clusters, monitored pg_stat_statements, reviewed schema migrations, enforced encryption and least-privilege RBAC, and migrated legacy SQL Server workloads.\n- SQL Server DBA, Midstate Insurance (2018 - 2020): Owned log shipping, AlwaysOn replicas, index defragmentation, and PowerShell backup verification.\nEducation: B.S. in Computer Science, Eastgate University (2018).",
+          "relevance_grade": 3,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "strong_fit",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "Lead Database Administrator",
+          "rationale": "Strong hands-on production DBA across PostgreSQL and SQL Server covering HA, DR, migration reviews, RBAC, and tuning."
+        },
+        {
+          "candidate_id": "it_dba_03",
+          "resume_text": "Rowan Takahashi\nEmail: rowan.takahashi@example.test | Phone: +1-555-0203\nSummary: MySQL and Oracle Database Administrator seeking hybrid PostgreSQL opportunities.\nSkills: MySQL, Oracle, PL/SQL, Replication, Backup and Recovery, RMAN, Query Tuning, Indexing, Bash, Linux, Monitoring.\nExperience:\n- Database Administrator, Bridgepoint Telecom (2020 - Present): Administered MySQL InnoDB clusters and Oracle RAC databases, performed execution plan tuning, automated RMAN backups, and executed annual DR tests.\nEducation: B.S. in Computer Engineering, Westlake State (2019).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "MySQL/Oracle DBA",
+          "rationale": "Genuine senior DBA with HA, backups, tuning, and DR experience, but primarily on MySQL/Oracle rather than PostgreSQL/SQL Server."
+        },
+        {
+          "candidate_id": "it_dba_04",
+          "resume_text": "Peyton Singh\nEmail: peyton.singh@example.test | Phone: +1-555-0204\nSummary: Database Developer specializing in T-SQL stored procedures, indexing, and reporting views.\nSkills: SQL Server, T-SQL, PostgreSQL, Query Optimization, Execution Plans, Indexing, SSIS, Git.\nExperience:\n- Database Developer, Silverline Logistics (2021 - Present): Authored complex T-SQL procedures, optimized reporting queries with covering indexes, and reviewed application schema migrations. Partnered with ops team on backup schedules.\nEducation: B.S. in Management Information Systems, Meadow University (2020).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "SQL Server Database Developer",
+          "rationale": "Deep SQL query tuning and schema review skills, but lacks primary cluster ops, replication, HA failover, and disaster recovery ownership."
+        },
+        {
+          "candidate_id": "it_dba_05",
+          "resume_text": "Cameron Cho\nEmail: cameron.cho@example.test | Phone: +1-555-0205\nSummary: Site Reliability Engineer managing Kubernetes workloads including RDS PostgreSQL.\nSkills: AWS RDS, PostgreSQL, Terraform, Kubernetes, Prometheus, Grafana, Bash, Python, Incident Response.\nExperience:\n- SRE, Beacon Cloud (2021 - Present): Operated managed AWS RDS PostgreSQL instances with Terraform, set up Prometheus alerts and snapshot backups, and participated in schema migration rollbacks.\nEducation: B.S. in Computer Science, Northside University (2020).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "Cloud SRE (Managed RDS)",
+          "rationale": "Strong operational mindset with PostgreSQL monitoring and backups, but relies on managed RDS with limited deep SQL Server or self-managed DBA internals."
+        },
+        {
+          "candidate_id": "it_dba_06",
+          "resume_text": "Reese Novak\nEmail: reese.novak@example.test | Phone: +1-555-0206\nSummary: BI Analyst writing SQL queries and building Tableau dashboards.\nSkills: SQL, Tableau, Excel, Power BI, basic PostgreSQL, Data Visualization.\nExperience:\n- Business Intelligence Analyst, Maple Retail (2022 - Present): Queried warehouse replicas to build executive KPI dashboards, validated monthly sales metrics, and documented data dictionaries.\nEducation: B.A. in Economics, Parkview College (2021).",
+          "relevance_grade": 1,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "weak_adjacent",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "BI SQL Analyst",
+          "rationale": "Reads relational databases via SQL, but no administration, backups, replication, security auditing, or infrastructure experience."
+        },
+        {
+          "candidate_id": "it_dba_07",
+          "resume_text": "Finley Grant\nEmail: finley.grant@example.test | Phone: +1-555-0207\nSummary: Windows Desktop Support Technician assisting office staff with hardware and Active Directory.\nSkills: Windows 11, Active Directory, PowerShell basics, Office 365, ServiceNow, Hardware Troubleshooting.\nExperience:\n- IT Support Technician, Elmwood Schools (2022 - Present): Imaged laptops, reset user passwords, escalated server tickets, and ran simple PowerShell scripts for onboarding.\nEducation: Associate Degree in IT Support (2022).",
+          "relevance_grade": 1,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "weak_adjacent",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "IT Support Technician",
+          "rationale": "Basic PowerShell and IT operations familiarity, but zero relational database administration or SQL tuning skills."
+        },
+        {
+          "candidate_id": "it_dba_08",
+          "resume_text": "Kendall Park\nEmail: kendall.park@example.test | Phone: +1-555-0208\nSummary: Frontend UI Engineer crafting accessible React web applications and design systems.\nSkills: TypeScript, JavaScript, React, Next.js, HTML5, CSS3, Tailwind CSS, Figma, Jest, WCAG Accessibility.\nExperience:\n- Senior Frontend Engineer, Sunburst Digital (2020 - Present): Built component libraries in React and TypeScript, optimized Core Web Vitals, reduced CLS, and partnered with UX designers on responsive layouts.\nEducation: B.S. in Human-Computer Interaction, Bay State University (2019).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_same_category",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "Frontend UI Engineer",
+          "rationale": "Same IT category (no category penalty) but completely unrelated sub-role focused on browser UI engineering."
+        },
+        {
+          "candidate_id": "it_dba_09",
+          "resume_text": "Blake Morales\nEmail: blake.morales@example.test | Phone: +1-555-0209\nSummary: Professional summary: PostgreSQL, SQL Server, Replication, Backup, Recovery, T-SQL, Indexing, High Availability, Bash, PowerShell, pg_stat_statements.\nSkills: PostgreSQL, SQL Server, AlwaysOn, T-SQL, Bash, PowerShell, Scheduling, Filing, Customer Service.\nExperience:\n- Front Desk Coordinator, Harbor Inn (2020 - Present): Checked in hotel guests, resolved billing complaints, coordinated housekeeping schedules, and managed room reservation software.\nEducation: High School Diploma (2019).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_keyword_stuffed",
+          "true_category": "INFORMATION-TECHNOLOGY",
+          "role_tag": "Keyword-Stuffed Hospitality Profile",
+          "rationale": "Contains dense exact DBA keyword repetition without any technical or database administration experience."
+        },
+        {
+          "candidate_id": "it_dba_10",
+          "resume_text": "Ellis Duarte\nEmail: ellis.duarte@example.test | Phone: +1-555-0210\nSummary: Healthcare Records Clerk maintaining patient filing cabinets and appointment logs.\nSkills: Record Keeping, HIPAA, Data Entry, Backup logs, Access Control forms, Audit checklists, Microsoft Excel.\nExperience:\n- Medical Records Clerk, Oakwood Clinic (2019 - Present): Scanned paper charts into electronic folders, verified release-of-information access forms, and assisted auditors during quarterly chart reviews.\nEducation: Certificate in Office Administration (2018).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_cross_category",
+          "true_category": "HEALTHCARE",
+          "role_tag": "Medical Records Clerk",
+          "rationale": "Cross-category administrative records role sharing surface words like 'backup', 'access', and 'audit' with zero DBA relevance."
+        }
+      ]
+    },
+    {
+      "query_id": "fin_fpa_analyst",
+      "job_category": "FINANCE",
+      "subrole": "FP&A Financial Analyst",
+      "job_description": "Financial Planning & Analysis (FP&A) Analyst. Own annual operating budgets, rolling quarterly forecasts, three-statement financial modeling, and SaaS unit economics (ARR, NRR, gross margin, burn). Conduct variance analysis vs budget and prior year, prepare executive board decks, and partner with department leaders on headcount planning. Requirements: 3+ years FP&A or corporate finance experience, advanced Excel (financial modeling, pivot tables, Power Query), SQL, Power BI or Tableau, and ERP planning tools (Adaptive Insights, Anaplan, or NetSuite).",
+      "required_skills": ["Financial Modeling", "Forecasting", "Budgeting", "Variance Analysis", "Excel", "SQL", "Power BI", "Tableau", "NetSuite", "Anaplan"],
+      "candidates": [
+        {
+          "candidate_id": "fin_fpa_01",
+          "resume_text": "Parker Bennett\nEmail: parker.bennett@example.test | Phone: +1-555-0301\nSummary: Senior FP&A Analyst with 5 years leading SaaS budgeting, forecasting, and board reporting.\nSkills: Financial Modeling, Forecasting, Budgeting, Variance Analysis, Excel, Power Query, SQL, Tableau, NetSuite, Adaptive Insights, SaaS Metrics.\nExperience:\n- Senior FP&A Analyst, Cloudline Software (2021 - Present): Owned $65M operating budget, rolling 12-month ARR/NRR forecasts, three-statement modeling, monthly budget-vs-actual variance reviews, and executive board decks using Adaptive Insights and SQL.\n- Financial Analyst, Beacon Services (2019 - 2021): Built headcount models in Excel and NetSuite and automated revenue dashboards in Tableau.\nEducation: B.S. in Finance, State University (2019).",
+          "relevance_grade": 3,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "strong_fit",
+          "true_category": "FINANCE",
+          "role_tag": "Senior SaaS FP&A Analyst",
+          "rationale": "Exact match on SaaS FP&A, three-statement modeling, ARR/NRR, variance analysis, SQL, Tableau, Adaptive Insights, and NetSuite."
+        },
+        {
+          "candidate_id": "fin_fpa_02",
+          "resume_text": "Hayden Osei\nEmail: hayden.osei@example.test | Phone: +1-555-0302\nSummary: Corporate Finance & FP&A Analyst specializing in multi-entity forecasting and BI automation.\nSkills: FP&A, Three-Statement Modeling, Budgeting, Forecasting, Variance Analysis, Excel, SQL, Power BI, Anaplan, NetSuite.\nExperience:\n- FP&A Analyst, Granite Corp (2020 - Present): Built Anaplan rolling forecasts across 4 business units, reconciled gross margin variances with NetSuite actuals, automated Power BI CFO dashboards with SQL, and partnered with VP Engineering on headcount plans.\nEducation: B.B.A. in Finance & Economics, Harbor College (2020).",
+          "relevance_grade": 3,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "strong_fit",
+          "true_category": "FINANCE",
+          "role_tag": "Corporate FP&A Analyst",
+          "rationale": "Direct 4+ year corporate FP&A background matching Anaplan, Power BI, SQL, NetSuite, budgeting, forecasting, and variance analysis."
+        },
+        {
+          "candidate_id": "fin_fpa_03",
+          "resume_text": "Dakota Nguyen\nEmail: dakota.nguyen@example.test | Phone: +1-555-0303\nSummary: Investment banking analyst experienced in valuation models, M&A diligence, and board decks.\nSkills: Financial Modeling, DCF, Valuation, Excel, PowerPoint, Variance Analysis, Forecasting, Bloomberg.\nExperience:\n- Investment Banking Analyst, Crestview Capital (2021 - Present): Constructed three-statement LBO/DCF models, analyzed company revenue margins, and prepared executive pitch decks for software acquisitions.\nEducation: B.S. in Finance, Metro University (2021).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "FINANCE",
+          "role_tag": "Investment Banking Analyst",
+          "rationale": "Strong modeling and executive deck capability, but lacks operating budget ownership, ERP planning tools, SQL, and BI dashboarding."
+        },
+        {
+          "candidate_id": "fin_fpa_04",
+          "resume_text": "Emerson Ross\nEmail: emerson.ross@example.test | Phone: +1-555-0304\nSummary: Revenue Operations Analyst tracking pipeline conversion, bookings, and Excel forecasts.\nSkills: Excel, Pivot Tables, SQL, Salesforce, Tableau, Forecasting, Budgeting support, Cohort Analysis.\nExperience:\n- RevOps Analyst, Northstar SaaS (2021 - Present): Built ARR bookings forecasts, cohort retention dashboards in Tableau, and SQL pipeline extracts; collaborated with FP&A during quarterly budget refreshes.\nEducation: B.A. in Economics, Westridge University (2021).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "FINANCE",
+          "role_tag": "Revenue Operations Analyst",
+          "rationale": "Strong SQL/Tableau/Excel and SaaS metrics overlap, but focuses on sales pipeline rather than full three-statement corporate FP&A."
+        },
+        {
+          "candidate_id": "fin_fpa_05",
+          "resume_text": "Jules Ibrahim\nEmail: jules.ibrahim@example.test | Phone: +1-555-0305\nSummary: Cost Accountant preparing monthly manufacturing variance reports and budget trackers.\nSkills: Excel, Variance Analysis, Budgeting, Cost Accounting, SAP, General Ledger, Reconciliation.\nExperience:\n- Cost Accountant, Midland Manufacturing (2020 - Present): Analyzed standard vs actual COGS variances, supported annual plant budgeting, and maintained inventory valuation schedules in SAP.\nEducation: B.S. in Accounting, Valley State (2020).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "FINANCE",
+          "role_tag": "Cost Accountant",
+          "rationale": "Solid budgeting and variance analysis skills, but lacks rolling SaaS forecasting, SQL/BI stack, and three-statement strategic modeling."
+        },
+        {
+          "candidate_id": "fin_fpa_06",
+          "resume_text": "Harper Lindholm\nEmail: harper.lindholm@example.test | Phone: +1-555-0306\nSummary: Retail Branch Banker helping customers open accounts and apply for personal loans.\nSkills: Customer Service, Cash Handling, Excel basics, Loan Origination, Compliance, Cross-selling.\nExperience:\n- Personal Banker, First Harbor Bank (2021 - Present): Processed checking accounts, consumer loans, and daily branch cash reconciliations.\nEducation: B.A. in Business Administration, Lake College (2021).",
+          "relevance_grade": 1,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "weak_adjacent",
+          "true_category": "BANKING",
+          "role_tag": "Personal Banker",
+          "rationale": "Tangential finance/banking exposure without corporate budgeting, modeling, SQL, or variance analysis."
+        },
+        {
+          "candidate_id": "fin_fpa_07",
+          "resume_text": "Sasha Kowalski\nEmail: sasha.kowalski@example.test | Phone: +1-555-0307\nSummary: Junior Accounts Payable Specialist processing vendor invoices and payment batches.\nSkills: QuickBooks, Excel, Data Entry, Accounts Payable, Invoice Matching, Filing.\nExperience:\n- AP Specialist, Pine Street Foods (2023 - Present): Coded 150 weekly vendor invoices, tracked due dates, and assisted with month-end vendor statements.\nEducation: A.A. in Accounting, Community College (2022).",
+          "relevance_grade": 1,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "weak_adjacent",
+          "true_category": "ACCOUNTANT",
+          "role_tag": "Accounts Payable Specialist",
+          "rationale": "Basic finance-adjacent AP operations, far short of FP&A forecasting, modeling, and executive analytics."
+        },
+        {
+          "candidate_id": "fin_fpa_08",
+          "resume_text": "Remy Gallagher\nEmail: remy.gallagher@example.test | Phone: +1-555-0308\nSummary: Insurance Claims Adjuster evaluating residential property damage claims.\nSkills: Claims Investigation, Policy Review, Negotiation, Xactimate, Risk Documentation, Customer Calls.\nExperience:\n- Claims Adjuster, Shieldline Insurance (2019 - Present): Inspected storm damage claims, calculated repair estimates, reviewed homeowner policies, and negotiated settlements.\nEducation: B.A. in Communications, Bay University (2018).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_same_category",
+          "true_category": "FINANCE",
+          "role_tag": "Insurance Claims Adjuster",
+          "rationale": "Placed in broad finance/insurance neighborhood but lacks corporate FP&A, modeling, budgeting, or analytics experience."
+        },
+        {
+          "candidate_id": "fin_fpa_09",
+          "resume_text": "Noel Cabrera\nEmail: noel.cabrera@example.test | Phone: +1-555-0309\nSummary: Summary: Financial Modeling, Forecasting, Budgeting, Variance Analysis, Excel, SQL, Power BI, Tableau, NetSuite, Anaplan, ARR, NRR.\nSkills: Financial Modeling, Forecasting, Budgeting, Variance Analysis, Excel, SQL, Power BI, Tableau, NetSuite, Anaplan.\nExperience:\n- Delivery Driver, SwiftParcel (2020 - Present): Loaded vans, completed 120 daily residential drops, maintained route logs, and kept vehicle safety checklists.\nEducation: High School Diploma (2019).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_keyword_stuffed",
+          "true_category": "FINANCE",
+          "role_tag": "Keyword-Stuffed Logistics Profile",
+          "rationale": "Keyword-stuffed unrelated profile copying exact FP&A JD terminology with zero finance history."
+        },
+        {
+          "candidate_id": "fin_fpa_10",
+          "resume_text": "Toby Okonkwo\nEmail: toby.okonkwo@example.test | Phone: +1-555-0310\nSummary: External Tax & Audit Accountant filing corporate tax returns and statutory disclosures.\nSkills: Tax Preparation, Corporate Tax, GAAP, Audit, QuickBooks, Form 1120, Compliance, Excel.\nExperience:\n- Tax Accountant, LedgerPoint LLP (2019 - Present): Prepared federal and state corporate tax filings, reviewed depreciation schedules, and responded to IRS notices for mid-market clients.\nEducation: M.S. in Taxation, Central University (2019).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_cross_category",
+          "true_category": "ACCOUNTANT",
+          "role_tag": "Corporate Tax Accountant",
+          "rationale": "Adjacent ACCOUNTING category (soft penalty) focused purely on compliance tax filing rather than forward-looking FP&A modeling."
+        }
+      ]
+    },
+    {
+      "query_id": "acc_senior_gl",
+      "job_category": "ACCOUNTANT",
+      "subrole": "Senior General Ledger Accountant",
+      "job_description": "Senior Accountant (General Ledger). Own the monthly, quarterly, and year-end close under US GAAP. Prepare journal entries, accruals, prepaids, deferred revenue schedules, fixed asset depreciation, intercompany eliminations, and balance sheet reconciliations. Support external financial statement audit, SOX internal controls, and flux/variance analysis. Requirements: 4+ years GL accounting experience, CPA preferred, NetSuite or SAP ERP, BlackLine, and advanced Excel (pivot tables, XLOOKUP).",
+      "required_skills": ["GAAP", "General Ledger", "Journal Entries", "Reconciliation", "Month-End Close", "NetSuite", "SAP", "BlackLine", "SOX", "Excel"],
+      "candidates": [
+        {
+          "candidate_id": "acc_gl_01",
+          "resume_text": "Robin Alvarez\nEmail: robin.alvarez@example.test | Phone: +1-555-0401\nSummary: CPA Senior General Ledger Accountant with 6 years owning US GAAP close and external audits.\nSkills: GAAP, General Ledger, Journal Entries, Month-End Close, Balance Sheet Reconciliation, Accruals, Deferred Revenue, NetSuite, BlackLine, SOX, Excel, XLOOKUP.\nExperience:\n- Senior Accountant, Horizon Cloud (2021 - Present): Led 5-day month-end close in NetSuite and BlackLine; booked accruals, prepaids, ASC 606 deferred revenue, and intercompany eliminations; passed zero-deficiency SOX and external audits.\n- Staff Accountant, Northbay Media (2018 - 2021): Completed balance sheet reconciliations, fixed assets depreciation, and monthly flux analysis.\nEducation: B.S. in Accounting, State University (2018). License: CPA.",
+          "relevance_grade": 3,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "strong_fit",
+          "true_category": "ACCOUNTANT",
+          "role_tag": "CPA Senior GL Accountant",
+          "rationale": "Direct match on US GAAP close, NetSuite, BlackLine, SOX, deferred revenue, intercompany eliminations, and CPA."
+        },
+        {
+          "candidate_id": "acc_gl_02",
+          "resume_text": "Arianna Novak\nEmail: arianna.novak@example.test | Phone: +1-555-0402\nSummary: Senior GL Accountant with 5 years in public-company close, SAP, and SOX compliance.\nSkills: US GAAP, General Ledger, Journal Entries, Reconciliation, Fixed Assets, SAP, BlackLine, SOX, Audit Support, Excel, Pivot Tables.\nExperience:\n- Senior GL Accountant, Westbridge Industrial (2020 - Present): Managed quarterly and year-end close in SAP, prepared complex accrual and prepaid entries, coordinated external audit PBC lists, and reviewed BlackLine account reconciliations.\n- Staff Accountant, Clearview Logistics (2019 - 2020): Performed bank reconciliations and flux commentary.\nEducation: M.Acc., Metro State University (2019).",
+          "relevance_grade": 3,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "strong_fit",
+          "true_category": "ACCOUNTANT",
+          "role_tag": "Senior SAP GL Accountant",
+          "rationale": "Strong public-company GL close, SAP, BlackLine, audit, and SOX ownership."
+        },
+        {
+          "candidate_id": "acc_gl_03",
+          "resume_text": "Lee Morales\nEmail: lee.morales@example.test | Phone: +1-555-0403\nSummary: Staff Accountant with 3 years supporting monthly close in QuickBooks and NetSuite.\nSkills: GAAP, Journal Entries, Month-End Close, Bank Reconciliation, Prepaids, QuickBooks, NetSuite, Excel.\nExperience:\n- Staff Accountant, Evergreen Goods (2021 - Present): Prepared routine journal entries, reconciled cash and AP/AR subledgers, and assisted senior accountant during annual audit.\nEducation: B.S. in Accounting, Oakwood College (2021).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "ACCOUNTANT",
+          "role_tag": "Staff Accountant",
+          "rationale": "Solid core GL and NetSuite foundation, but lacks senior ownership, intercompany eliminations, BlackLine, and SOX controls."
+        },
+        {
+          "candidate_id": "acc_gl_04",
+          "resume_text": "Noor Siddiqui\nEmail: noor.siddiqui@example.test | Phone: +1-555-0404\nSummary: External Audit Senior reviewing financial statements, internal controls, and GAAP disclosures.\nSkills: US GAAP, External Audit, SOX, Internal Controls, Reconciliation Testing, Flux Analysis, Excel.\nExperience:\n- Audit Senior, Grant & Co LLP (2020 - Present): Led financial statement audit engagements, tested revenue and accrual controls, reviewed balance sheet reconciliations, and drafted audit findings.\nEducation: B.S. in Accounting, Ridgeway University (2020).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "ACCOUNTANT",
+          "role_tag": "External Audit Senior",
+          "rationale": "Deep GAAP/SOX/audit knowledge, though advisory rather than hands-on monthly ERP close ownership in NetSuite/SAP/BlackLine."
+        },
+        {
+          "candidate_id": "acc_gl_05",
+          "resume_text": "Valerie Cho\nEmail: valerie.cho@example.test | Phone: +1-555-0405\nSummary: Revenue Accountant managing ASC 606 deferred revenue and billing reconciliations.\nSkills: ASC 606, Deferred Revenue, GAAP, NetSuite, Reconciliation, Journal Entries, Excel, Salesforce.\nExperience:\n- Revenue Accountant, SignalTech (2020 - Present): Maintained deferred revenue waterfalls, reviewed customer contracts, booked monthly revenue entries in NetSuite, and supported external audit requests.\nEducation: B.S. in Accounting, Lakeside University (2020).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "ACCOUNTANT",
+          "role_tag": "Revenue Accountant",
+          "rationale": "Strong GAAP/NetSuite/deferred revenue overlap, but narrower scope missing full fixed-asset, intercompany, and SOX close ownership."
+        },
+        {
+          "candidate_id": "acc_gl_06",
+          "resume_text": "Logan Brooks\nEmail: logan.brooks@example.test | Phone: +1-555-0406\nSummary: Bookkeeper maintaining daily transactions and payroll summaries for small businesses.\nSkills: QuickBooks, Bookkeeping, Bank Feeds, Payroll, Invoicing, Excel.\nExperience:\n- Bookkeeper, Main Street Services (2021 - Present): Categorized credit card expenses, generated client invoices, and reconciled checking accounts for 12 small business clients.\nEducation: Associate Degree in Business (2020).",
+          "relevance_grade": 1,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "weak_adjacent",
+          "true_category": "ACCOUNTANT",
+          "role_tag": "Small-Business Bookkeeper",
+          "rationale": "Handles basic cash bookkeeping, but lacks US GAAP accrual accounting, enterprise ERP close, SOX, and audit rigor."
+        },
+        {
+          "candidate_id": "acc_gl_07",
+          "resume_text": "Micah Chen\nEmail: micah.chen@example.test | Phone: +1-555-0407\nSummary: Billing Coordinator issuing customer invoices and following up on past-due accounts.\nSkills: Accounts Receivable, Invoicing, Collections, Customer Support, Excel, CRM.\nExperience:\n- Billing Coordinator, Clearpath Telecom (2022 - Present): Sent monthly customer invoices, applied wire receipts, and resolved billing disputes over phone and email.\nEducation: B.A. in Economics, Hillcrest College (2022).",
+          "relevance_grade": 1,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "weak_adjacent",
+          "true_category": "ACCOUNTANT",
+          "role_tag": "AR Billing Coordinator",
+          "rationale": "Adjacent subledger billing function without general ledger close, accruals, GAAP disclosures, or reconciliations."
+        },
+        {
+          "candidate_id": "acc_gl_08",
+          "resume_text": "Jalen Cooper\nEmail: jalen.cooper@example.test | Phone: +1-555-0408\nSummary: Payroll Administrator processing biweekly multi-state payroll and W-2 filings.\nSkills: ADP Workforce, Payroll Processing, Garnishments, W-2, Benefits Deductions, Timekeeping Audits.\nExperience:\n- Payroll Administrator, Harbor Staffing (2019 - Present): Executed biweekly payroll for 900 employees, managed tax withholdings in ADP, reconciled timecards, and responded to employee paycheck questions.\nEducation: Certificate in Payroll Management (2018).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_same_category",
+          "true_category": "ACCOUNTANT",
+          "role_tag": "Payroll Administrator",
+          "rationale": "Same category proximity but specialized in ADP payroll operations rather than GAAP general ledger close and audits."
+        },
+        {
+          "candidate_id": "acc_gl_09",
+          "resume_text": "Reagan Price\nEmail: reagan.price@example.test | Phone: +1-555-0409\nSummary: Applying for Senior Accountant. GAAP, General Ledger, Journal Entries, Reconciliation, Month-End Close, NetSuite, SAP, BlackLine, SOX, Excel.\nSkills: GAAP, General Ledger, Journal Entries, NetSuite, SAP, BlackLine, SOX, Excel, Inventory.\nExperience:\n- Warehouse Associate, Central Freight (2020 - Present): Operated pallet jacks, scanned incoming shipping boxes, packed outbound pallets, and maintained dock cleanliness.\nEducation: High School Diploma (2019).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_keyword_stuffed",
+          "true_category": "ACCOUNTANT",
+          "role_tag": "Keyword-Stuffed Warehouse Profile",
+          "rationale": "Dense exact keyword list with zero accounting or finance experience."
+        },
+        {
+          "candidate_id": "acc_gl_10",
+          "resume_text": "Simone Laurent\nEmail: simone.laurent@example.test | Phone: +1-555-0410\nSummary: Equity Research Associate covering mid-cap consumer stocks and writing investor notes.\nSkills: Financial Modeling, Bloomberg, Valuation, Market Research, Excel, DCF, Presentations.\nExperience:\n- Equity Research Associate, Bayside Securities (2020 - Present): Maintained earnings models, attended investor calls, tracked retail foot traffic, and published quarterly buy/hold research memos.\nEducation: B.S. in Finance, Coastline University (2020).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_cross_category",
+          "true_category": "FINANCE",
+          "role_tag": "Equity Research Associate",
+          "rationale": "Cross-category FINANCE profile (soft penalty 0.85) with market-facing research rather than GL accounting close."
+        }
+      ]
+    },
+    {
+      "query_id": "hc_clinical_coord",
+      "job_category": "HEALTHCARE",
+      "subrole": "Outpatient Clinical Coordinator / Medical Assistant",
+      "job_description": "Clinical Coordinator / Medical Assistant. Support outpatient clinic flow, patient intake, vital signs, medication reconciliation, immunization records, and rooming. Maintain accurate EMR/EHR documentation (Epic or Cerner), verify insurance prior authorizations, coordinate lab and imaging referrals, schedule follow-up appointments, and enforce HIPAA and infection control protocols. Requirements: 2+ years outpatient clinic experience, CMA or RMA certification preferred, BLS certified, strong patient communication.",
+      "required_skills": ["Patient Intake", "Vital Signs", "Epic", "EMR", "EHR", "HIPAA", "BLS", "Prior Authorization", "Referrals", "Infection Control"],
+      "candidates": [
+        {
+          "candidate_id": "hc_cc_01",
+          "resume_text": "Elena Foster\nEmail: elena.foster@example.test | Phone: +1-555-0501\nSummary: Certified Medical Assistant (CMA) and Clinical Coordinator with 5 years in busy outpatient clinics.\nSkills: Patient Intake, Vital Signs, Medication Reconciliation, Epic, EHR, EMR, HIPAA, BLS, Prior Authorization, Lab Referrals, Infection Control, Phlebotomy.\nExperience:\n- Clinical Coordinator, Harbor Outpatient Clinic (2021 - Present): Coordinated daily flow for 45 patients, charted intake vitals and meds in Epic, processed imaging referrals and prior authorizations, and ensured OSHA/HIPAA compliance.\n- Medical Assistant, Oakridge Family Medicine (2019 - 2021): Roomed patients, administered vaccines, drew labs, and scheduled follow-ups.\nEducation: Diploma in Medical Assisting (2019). Certifications: CMA, BLS.",
+          "relevance_grade": 3,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "strong_fit",
+          "true_category": "HEALTHCARE",
+          "role_tag": "CMA Clinical Coordinator",
+          "rationale": "Direct outpatient clinical coordination with Epic, vitals, referrals, prior auth, HIPAA, CMA, and BLS."
+        },
+        {
+          "candidate_id": "hc_cc_02",
+          "resume_text": "Mateo Reyes\nEmail: mateo.reyes@example.test | Phone: +1-555-0502\nSummary: Registered Medical Assistant experienced in multi-specialty clinics, Cerner EHR, and care coordination.\nSkills: Patient Care, Vital Signs, Cerner, EHR, EMR, HIPAA, BLS, Immunizations, Referrals, Insurance Verification, Triage.\nExperience:\n- Lead Medical Assistant, Meadowbrook Specialty Care (2020 - Present): Managed patient intake, EKG prep, immunization logs, prior authorization submissions, and specialist referrals using Cerner EHR; maintained infection control audits.\nEducation: A.S. in Allied Health (2020). Certifications: RMA, BLS.",
+          "relevance_grade": 3,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "strong_fit",
+          "true_category": "HEALTHCARE",
+          "role_tag": "Lead Registered Medical Assistant",
+          "rationale": "Exact match on outpatient clinical intake, Cerner EHR, referrals, immunizations, infection control, RMA, and BLS."
+        },
+        {
+          "candidate_id": "hc_cc_03",
+          "resume_text": "Nadia Hassan\nEmail: nadia.hassan@example.test | Phone: +1-555-0503\nSummary: Patient Care Technician in hospital inpatient units assisting nurses with bedside care.\nSkills: Vital Signs, Bedside Care, Epic, EHR, BLS, Infection Control, HIPAA, Patient Transport.\nExperience:\n- Patient Care Technician, Central Hospital (2021 - Present): Recorded patient vitals every 4 hours, assisted with mobility and hygiene, documented in Epic, and followed isolation precautions.\nEducation: CNA Certificate (2020). Certifications: CNA, BLS.",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "HEALTHCARE",
+          "role_tag": "Inpatient Patient Care Technician",
+          "rationale": "Strong vitals, Epic, HIPAA, BLS, and infection control skills, but lacks outpatient referral coordination, prior authorizations, and scheduling."
+        },
+        {
+          "candidate_id": "hc_cc_04",
+          "resume_text": "Claire Bennett\nEmail: claire.bennett@example.test | Phone: +1-555-0504\nSummary: Dental Assistant supporting chairside procedures, sterilization, and patient scheduling.\nSkills: Patient Intake, Vital Signs, Infection Control, Sterilization, HIPAA, Scheduling, Digital X-ray, EHR.\nExperience:\n- Dental Assistant, Brightsmile Dental (2021 - Present): Prepared treatment rooms, took blood pressure readings, sterilized instruments, and verified dental insurance benefits.\nEducation: Certificate in Dental Assisting (2021).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "HEALTHCARE",
+          "role_tag": "Dental Assistant",
+          "rationale": "Clinic flow, HIPAA, sterilization, and patient intake overlap, though dental setting lacks medical Epic/Cerner lab referral workflows."
+        },
+        {
+          "candidate_id": "hc_cc_05",
+          "resume_text": "Owen Park\nEmail: owen.park@example.test | Phone: +1-555-0505\nSummary: Outpatient Clinic Receptionist handling check-in, insurance verification, and prior authorizations.\nSkills: Epic, EHR, Insurance Verification, Prior Authorization, Referrals, Scheduling, HIPAA, Customer Service.\nExperience:\n- Clinic Access Coordinator, Lakeside Medical (2020 - Present): Checked in patients, verified eligibility, submitted radiology prior authorizations, and scheduled follow-up visits in Epic.\nEducation: B.A. in Health Services (2020).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "HEALTHCARE",
+          "role_tag": "Clinic Access Coordinator",
+          "rationale": "Strong administrative Epic/prior-auth/referral fit, but no clinical vitals, rooming, medication reconciliation, or BLS/CMA credentials."
+        },
+        {
+          "candidate_id": "hc_cc_06",
+          "resume_text": "Zoe Morales\nEmail: zoe.morales@example.test | Phone: +1-555-0506\nSummary: Pharmacy Technician preparing prescriptions and assisting customers at retail counter.\nSkills: Pharmacy Tech, Prescription Verification, HIPAA, Inventory, Insurance Rejections, Customer Service.\nExperience:\n- Pharmacy Technician, CornerCare Pharmacy (2022 - Present): Counted medications, checked copay coverage, filed HIPAA privacy notices, and maintained stock rotation.\nEducation: Pharmacy Technician Certificate (2021).",
+          "relevance_grade": 1,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "weak_adjacent",
+          "true_category": "HEALTHCARE",
+          "role_tag": "Retail Pharmacy Technician",
+          "rationale": "Healthcare HIPAA and medication familiarity, but lacks outpatient clinic intake, vitals, EHR charting, and lab referrals."
+        },
+        {
+          "candidate_id": "hc_cc_07",
+          "resume_text": "Caleb Wright\nEmail: caleb.wright@example.test | Phone: +1-555-0507\nSummary: Health unit secretary answering hospital phone lines and restocking nursing station supplies.\nSkills: Phone Triage, Supply Ordering, Data Entry, HIPAA, Filing, Scheduling.\nExperience:\n- Unit Secretary, Pinecrest Medical (2023 - Present): Directed visitor calls, ordered stationery, and faxed discharge summaries.\nEducation: High School Diploma (2022).",
+          "relevance_grade": 1,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "weak_adjacent",
+          "true_category": "HEALTHCARE",
+          "role_tag": "Hospital Unit Secretary",
+          "rationale": "Entry-level clinic exposure without clinical rooming, vitals, EHR proficiency, or prior authorizations."
+        },
+        {
+          "candidate_id": "hc_cc_08",
+          "resume_text": "Hannah Sterling\nEmail: hannah.sterling@example.test | Phone: +1-555-0508\nSummary: Medical Coding & Billing Specialist auditing ICD-10 claims and payer denials.\nSkills: ICD-10, CPT Coding, Revenue Cycle, Claim Scrubbing, Denial Appeals, CPC Certified, Medicare.\nExperience:\n- Senior Medical Coder, Bay Area Health Partners (2019 - Present): Assigned ICD-10 and CPT codes from physician notes, appealed insurance denials, and tracked AR aging reports remotely.\nEducation: A.S. in Health Information Management (2018). Certification: CPC.",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_same_category",
+          "true_category": "HEALTHCARE",
+          "role_tag": "Remote Medical Coder",
+          "rationale": "Same HEALTHCARE category but purely back-office remote coding with no patient-facing clinical coordination, vitals, or clinic operations."
+        },
+        {
+          "candidate_id": "hc_cc_09",
+          "resume_text": "Devon Price\nEmail: devon.price@example.test | Phone: +1-555-0509\nSummary: Keywords: Patient Intake, Vital Signs, Epic, EMR, EHR, HIPAA, BLS, Prior Authorization, Referrals, Infection Control, CMA.\nSkills: Patient Intake, Vital Signs, Epic, EMR, EHR, HIPAA, BLS, Prior Authorization, Referrals, Infection Control.\nExperience:\n- Gym Floor Attendant, IronWorks Fitness (2020 - Present): Wiped down treadmills, sold bottled protein drinks, checked membership cards, and stacked dumbbells.\nEducation: High School Diploma (2019).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_keyword_stuffed",
+          "true_category": "HEALTHCARE",
+          "role_tag": "Keyword-Stuffed Gym Attendant",
+          "rationale": "Repeats clinical keywords without any medical training, clinical experience, or healthcare employment."
+        },
+        {
+          "candidate_id": "hc_cc_10",
+          "resume_text": "Marcus Bell\nEmail: marcus.bell@example.test | Phone: +1-555-0510\nSummary: Certified Personal Trainer designing strength programs and coaching gym members.\nSkills: Personal Training, Strength Coaching, Nutrition Basics, First Aid, Client Retention, Scheduling, CPR.\nExperience:\n- Personal Trainer, Summit Athletics (2019 - Present): Led one-on-one workouts, tracked client body composition goals, scheduled recurring sessions, and taught safe lifting posture.\nEducation: B.S. in Exercise Science (2019). Certification: NASM-CPT.",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_cross_category",
+          "true_category": "FITNESS",
+          "role_tag": "Personal Trainer",
+          "rationale": "Cross-category FITNESS adjacent role (soft penalty 0.70 with HEALTHCARE) lacking clinical EHR, medical assisting, or HIPAA workflows."
+        }
+      ]
+    },
+    {
+      "query_id": "hr_generalist",
+      "job_category": "HUMAN-RESOURCES",
+      "subrole": "HR Generalist (Operations & Employee Relations)",
+      "job_description": "Human Resources Generalist. Partner with managers on employee relations, onboarding, offboarding, performance management cycles, HR policies, and labor law compliance (FMLA, ADA, FLSA). Maintain HRIS records (Workday or BambooHR), support payroll and benefits administration, coordinate recruiting interview loops, draft offer letters, and track retention and engagement metrics. Requirements: 3+ years HR generalist experience, PHR or SHRM-CP preferred, strong discretion and conflict resolution.",
+      "required_skills": ["Employee Relations", "Onboarding", "Workday", "BambooHR", "HRIS", "FMLA", "ADA", "Performance Management", "Benefits", "SHRM-CP"],
+      "candidates": [
+        {
+          "candidate_id": "hr_gen_01",
+          "resume_text": "Maya Deshmukh\nEmail: maya.deshmukh@example.test | Phone: +1-555-0601\nSummary: SHRM-CP HR Generalist with 5 years leading employee relations, compliance, and HRIS operations.\nSkills: Employee Relations, Onboarding, Offboarding, Workday, HRIS, FMLA, ADA, FLSA, Performance Management, Benefits Administration, Recruiting, SHRM-CP.\nExperience:\n- HR Generalist, Brightpath Systems (2021 - Present): Managed employee relations cases for 350 staff, administered FMLA/ADA leaves, ran semi-annual performance reviews in Workday, oversaw open enrollment benefits, and drafted offer letters.\n- HR Coordinator, Harbor Tech (2019 - 2021): Coordinated onboarding, I-9 compliance, and interview loops.\nEducation: B.A. in Human Resources (2019). Certification: SHRM-CP.",
+          "relevance_grade": 3,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "strong_fit",
+          "true_category": "HUMAN-RESOURCES",
+          "role_tag": "SHRM-CP HR Generalist",
+          "rationale": "Exact match on employee relations, FMLA/ADA/FLSA, Workday HRIS, performance cycles, benefits, onboarding, and SHRM-CP."
+        },
+        {
+          "candidate_id": "hr_gen_02",
+          "resume_text": "Gabe Lind\nEmail: gabe.lind@example.test | Phone: +1-555-0602\nSummary: HR Generalist focused on people operations, BambooHR administration, and manager coaching.\nSkills: Employee Relations, Onboarding, BambooHR, HRIS, Labor Law Compliance, FMLA, ADA, Benefits, Payroll Support, Performance Management, PHR.\nExperience:\n- People Operations / HR Generalist, Northwind Digital (2020 - Present): Owned BambooHR workflows, resolved workplace conflicts, coordinated manager coaching and PIPs, administered COBRA/benefits renewals, and tracked attrition analytics.\nEducation: B.S. in Organizational Leadership (2020). Certification: PHR.",
+          "relevance_grade": 3,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "strong_fit",
+          "true_category": "HUMAN-RESOURCES",
+          "role_tag": "PHR HR Generalist",
+          "rationale": "Direct 4+ year generalist scope covering BambooHR, ER, leave/compliance, benefits, performance reviews, and PHR."
+        },
+        {
+          "candidate_id": "hr_gen_03",
+          "resume_text": "Chloe O'Neil\nEmail: chloe.oneil@example.test | Phone: +1-555-0603\nSummary: HR Coordinator managing onboarding checklists, interview scheduling, and HRIS data entry.\nSkills: Onboarding, BambooHR, HRIS, Interview Scheduling, Offer Letters, I-9 Verification, Benefits basics.\nExperience:\n- HR Coordinator, Cedar Retail Group (2021 - Present): Ran new-hire orientations, maintained employee files in BambooHR, drafted offer letters, and escalated policy questions to HRBP.\nEducation: B.A. in Psychology (2021).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "HUMAN-RESOURCES",
+          "role_tag": "HR Coordinator",
+          "rationale": "Strong onboarding, HRIS, and offer-letter experience, but lacks independent employee relations, FMLA/ADA compliance, and performance cycle ownership."
+        },
+        {
+          "candidate_id": "hr_gen_04",
+          "resume_text": "Tariq Mansour\nEmail: tariq.mansour@example.test | Phone: +1-555-0604\nSummary: Benefits Specialist overseeing health plans, 401(k), leave tracking, and HRIS feeds.\nSkills: Benefits Administration, FMLA, ADA, COBRA, Workday, Compliance, Open Enrollment, Payroll Reconciliation.\nExperience:\n- Benefits & Leave Specialist, Crestline Logistics (2020 - Present): Managed annual benefits enrollment, audited FMLA/ADA leave eligibility, and resolved carrier billing issues inside Workday.\nEducation: B.S. in Business Administration (2020).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "HUMAN-RESOURCES",
+          "role_tag": "Benefits & Leave Specialist",
+          "rationale": "Deep benefits, FMLA/ADA, and Workday overlap, but narrower specialist scope lacking recruiting loops, performance management, and broad ER."
+        },
+        {
+          "candidate_id": "hr_gen_05",
+          "resume_text": "Brianna Cole\nEmail: brianna.cole@example.test | Phone: +1-555-0605\nSummary: Corporate Recruiter transitioning toward generalist HR and people partner work.\nSkills: Full-Cycle Recruiting, Onboarding handoffs, Greenhouse, Offer Letters, Interview Loops, Employer Branding, Workday basics.\nExperience:\n- Senior Recruiter, SignalCloud (2020 - Present): Closed 60+ annual hires across engineering and sales, drafted offer letters, ran structured debriefs, and partnered with HR ops on onboarding.\nEducation: B.A. in Communications (2019).",
+          "relevance_grade": 2,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "partial_fit",
+          "true_category": "HUMAN-RESOURCES",
+          "role_tag": "Corporate Recruiter",
+          "rationale": "Strong talent acquisition and onboarding collaboration, but limited employee relations, labor compliance, and benefits administration."
+        },
+        {
+          "candidate_id": "hr_gen_06",
+          "resume_text": "Eli Navarro\nEmail: eli.navarro@example.test | Phone: +1-555-0606\nSummary: Office Manager supporting supplies, conference room booking, and visitor welcome.\nSkills: Office Administration, Scheduling, Vendor Coordination, Expense Receipts, Onboarding logistics, Slack.\nExperience:\n- Office Manager, Pine Labs (2022 - Present): Ordered office snacks, scheduled all-hands catering, and handed out laptops on new-hire Mondays.\nEducation: B.A. in Sociology (2021).",
+          "relevance_grade": 1,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "weak_adjacent",
+          "true_category": "HUMAN-RESOURCES",
+          "role_tag": "Office Manager",
+          "rationale": "Handles minor onboarding logistics, but lacks HRIS, labor law compliance, benefits, and employee relations experience."
+        },
+        {
+          "candidate_id": "hr_gen_07",
+          "resume_text": "Lina Park\nEmail: lina.park@example.test | Phone: +1-555-0607\nSummary: Retail Store Team Lead mentoring part-time associates and creating weekly shift schedules.\nSkills: Shift Scheduling, Conflict De-escalation, Training New Hires, Customer Service, POS Systems.\nExperience:\n- Team Lead, Harbor Apparel (2022 - Present): Scheduled 14 retail associates, trained seasonal staff, and escalated HR complaints to district management.\nEducation: A.A. in General Studies (2021).",
+          "relevance_grade": 1,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "weak_adjacent",
+          "true_category": "SALES",
+          "role_tag": "Retail Team Lead",
+          "rationale": "Some people supervision and coaching, but no formal HR operations, HRIS, compliance, or benefits experience."
+        },
+        {
+          "candidate_id": "hr_gen_08",
+          "resume_text": "Trevor Hayes\nEmail: trevor.hayes@example.test | Phone: +1-555-0608\nSummary: Instructional Designer building corporate e-learning video courses in Articulate Storyline.\nSkills: Articulate Storyline, Captivate, LMS, Video Editing, Curriculum Design, SCORM, Voiceover Scripts.\nExperience:\n- Instructional Designer, LearnFlow Corp (2019 - Present): Produced compliance training videos, storyboards, and interactive quizzes for enterprise sales teams.\nEducation: M.Ed. in Instructional Technology (2019).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_same_category",
+          "true_category": "HUMAN-RESOURCES",
+          "role_tag": "Instructional Designer (L&D)",
+          "rationale": "Often placed under HR/L&D umbrella, but focused on courseware authoring rather than employee relations, HRIS, benefits, or compliance."
+        },
+        {
+          "candidate_id": "hr_gen_09",
+          "resume_text": "Corey Vance\nEmail: corey.vance@example.test | Phone: +1-555-0609\nSummary: Target role HR Generalist. Employee Relations, Onboarding, Workday, BambooHR, HRIS, FMLA, ADA, Performance Management, Benefits, SHRM-CP.\nSkills: Employee Relations, Onboarding, Workday, BambooHR, HRIS, FMLA, ADA, Benefits, SHRM-CP, Forklift.\nExperience:\n- Grounds Crew Member, Greenfield Golf Club (2020 - Present): Mowed fairways, repaired sprinklers, cleared fallen branches, and maintained lawn mowers.\nEducation: High School Diploma (2019).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_keyword_stuffed",
+          "true_category": "HUMAN-RESOURCES",
+          "role_tag": "Keyword-Stuffed Grounds Crew Profile",
+          "rationale": "Repeats exact HR keywords inside a non-HR profile with zero HR experience."
+        },
+        {
+          "candidate_id": "hr_gen_10",
+          "resume_text": "Bianca Torres\nEmail: bianca.torres@example.test | Phone: +1-555-0610\nSummary: B2B Customer Support Manager leading escalation queues and Zendesk SLA targets.\nSkills: Zendesk, SLA Management, Escalations, Customer Retention, Team Coaching, QA Scorecards, Salesforce.\nExperience:\n- Support Team Manager, CloudServe (2019 - Present): Led 18 technical support reps, reduced ticket backlog 35%, monitored CSAT, and handled difficult customer phone escalations.\nEducation: B.A. in Business Management (2019).",
+          "relevance_grade": 0,
+          "relevance_source": "synthetic_authored",
+          "is_human_judgment": false,
+          "difficulty_tag": "hard_negative_cross_category",
+          "true_category": "BPO",
+          "role_tag": "Customer Support Manager",
+          "rationale": "Cross-category BPO adjacent profile (soft penalty 0.75 with HUMAN-RESOURCES) focused on customer tickets rather than internal HR operations."
+        }
+      ]
+    }
+  ]
+}

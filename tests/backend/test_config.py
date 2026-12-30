@@ -64,7 +64,7 @@ class TestConfigLoading:
         from config import config
 
         inf = config["inference"]
-        for key in ("device", "batch_size", "top_k", "threshold_score", "timeout_seconds", "tier3"):
+        for key in ("device", "batch_size", "top_k", "retrieval_k", "threshold_score", "timeout_seconds", "tier3"):
             assert key in inf, f"Missing inference key: {key}"
 
     def test_config_models_section(self):
@@ -77,6 +77,7 @@ class TestConfigLoading:
             assert "save_path" in models[model_key]
             assert "pretrained_model" in models[model_key] or "spacy_model" in models[model_key]
 
+    @pytest.mark.model
     def test_config_model_save_paths_exist(self):
         """Check that model save_path entries exist on disk.
 

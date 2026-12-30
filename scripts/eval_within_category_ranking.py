@@ -10,7 +10,7 @@ to INFORMATION-TECHNOLOGY so penalty=1.0, isolating content+cross signal):
   AUC = Mann-Whitney P(positive outscores a random negative); ties 0.5. Random=0.5.
 
 Both scoring modes are computed from ONE rank_single call (penalty~1.0 for all):
-  weighted = res.final_score  (= 0.5*content + 0.3*pen + 0.2*raw)
+  weighted = configured weighted blend (regardless of the serving mode)
   legacy   = res.raw_score * penalty_factor
 The shuffle control permutes the SAME score arrays 200x (no re-scoring) — if control
 AUC stays ~0.5 while real AUC is high, the signal is genuine, not a metric artifact.
@@ -150,8 +150,8 @@ def main():
             txt = pool[i][0][:4000]
             res = pipe.rank_single(resume_text=txt, job_description=jd, job_category=IT)
             pen = res.metadata.get('penalty_factor', 1.0)
-            w_scr.append(res.final_score)
-            l_scr.append(res.raw_score * pen)
+            w_scr.append(pipe.policy.explain(res.features, pen, res.raw_score, "weighted").total)
+            l_scr.append(pipe.policy.explain(res.features, pen, res.raw_score, "legacy").total)
         w_scr = np.asarray(w_scr); l_scr = np.asarray(l_scr)
 
         a_w = auc(w_scr[:npos], w_scr[npos:])

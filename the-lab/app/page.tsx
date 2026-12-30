@@ -1,14 +1,20 @@
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 
-const scores = [
-  { label: "Skills Match", score: 0.82 },
-  { label: "Experience", score: 0.74 },
-  { label: "Education", score: 0.91 },
-  { label: "Category Fit", score: 0.88 },
-  { label: "Semantic Score", score: 0.79 },
-]
-const overall = 0.83
+import ScoreBreakdown from "@/components/score-breakdown"
+import VersionBadge from "@/components/version-badge"
+import type { ApiScoreBreakdown } from "@/lib/api"
+
+const example: ApiScoreBreakdown = {
+  mode: "weighted",
+  components: [
+    { signal: "keyword_overlap", value: 0.2, weight: 0.15, contribution: 0.03 },
+    { signal: "skill_overlap", value: 0.6, weight: 0.35, contribution: 0.21 },
+    { signal: "category", value: 1, weight: 0.3, contribution: 0.3 },
+    { signal: "cross_encoder", value: 0.7, weight: 0.2, contribution: 0.14 },
+  ],
+}
+const overall = example.components.reduce((sum, item) => sum + item.contribution, 0)
 
 const tiers = [
   {
@@ -85,7 +91,7 @@ export default function Home() {
           <div className="stagger-delay space-y-8">
 
             <p className="animate-hero-reveal font-mono text-[13px] text-[#999]">
-              TriadRank Research Group &middot; v1.0.1
+              TriadRank Research Group &middot; <VersionBadge />
             </p>
 
             <h1 className="animate-hero-reveal max-w-[860px] text-[clamp(2.2rem,6vw,4.5rem)] leading-[1.06] font-semibold text-[#F9F9F6] text-balance">
@@ -247,7 +253,7 @@ export default function Home() {
                   </div>
                   <p className="text-sm leading-relaxed text-muted-foreground">
                     {t.num === "T3" && "Parses skills, experience years, education level, and keyword overlaps from raw resume text. Outputs structured entities and a Jaccard similarity score."}
-                    {t.num === "T2" && "Classifies the resume into one of 24 job categories. A category mismatch applies a configurable penalty before deep scoring."}
+                    {t.num === "T2" && "Classifies the resume into one of 24 job categories. Category compatibility supplies a configurable part of the final score."}
                     {t.num === "T1" && "Computes a semantic fit score (0–1) between resume and job description, producing a three-class label: Good Fit, Potential Fit, or Bad Fit."}
                   </p>
                   <div className="mt-4 flex flex-wrap gap-1.5">
@@ -269,64 +275,18 @@ export default function Home() {
               <div className="mb-4 flex items-center gap-2">
                 <span className="inline-block h-2 w-2 rounded-full bg-[#0000FF] animate-pulse" />
                 <span className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
-                  Illustrative Score Breakdown (Mock Preview)
+                  Illustrative calculation
                 </span>
               </div>
-              <div className="grid gap-6 md:grid-cols-2">
-                <svg viewBox="0 0 240 240" className="h-56 w-56 justify-self-center md:justify-self-start">
-                  <defs>
-                    <linearGradient id="radarFill" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#0000FF" stopOpacity="0.3" />
-                      <stop offset="100%" stopColor="#0000FF" stopOpacity="0.05" />
-                    </linearGradient>
-                  </defs>
-                  <polygon points="120,30 205.6,92.2 172.9,192.8 67.1,192.8 34.4,92.2" fill="none" stroke="#ddd" strokeWidth="1" />
-                  <polygon points="120,48 188.5,97.8 162.3,178.2 77.7,178.2 51.5,97.8" fill="none" stroke="#ddd" strokeWidth="1" />
-                  <polygon points="120,66 171.4,103.3 151.7,163.7 88.3,163.7 68.6,103.3" fill="none" stroke="#ddd" strokeWidth="1" />
-                  <polygon points="120,84 154.2,108.9 141.1,149.1 98.9,149.1 85.8,108.9" fill="none" stroke="#ddd" strokeWidth="1" />
-                  <polygon points="120,102 137.1,114.4 130.6,134.6 109.4,134.6 102.9,114.4" fill="none" stroke="#ddd" strokeWidth="1" />
-                  <line x1="120" y1="120" x2="120" y2="30" stroke="#ddd" strokeWidth="1" />
-                  <line x1="120" y1="120" x2="205.6" y2="92.2" stroke="#ddd" strokeWidth="1" />
-                  <line x1="120" y1="120" x2="172.9" y2="192.8" stroke="#ddd" strokeWidth="1" />
-                  <line x1="120" y1="120" x2="67.1" y2="192.8" stroke="#ddd" strokeWidth="1" />
-                  <line x1="120" y1="120" x2="34.4" y2="92.2" stroke="#ddd" strokeWidth="1" />
-                  <polygon points="120,46.2 183.3,99.4 168.1,186.3 73.4,184.1 52.4,98.0" fill="url(#radarFill)" stroke="#0000FF" strokeWidth="2" />
-                  {[{x:120,y:46.2},{x:183.3,y:99.4},{x:168.1,y:186.3},{x:73.4,y:184.1},{x:52.4,y:98.0}].map((p, i) => (
-                    <circle key={i} cx={p.x} cy={p.y} r="3" fill="#0000FF" />
-                  ))}
-                  <text x="120" y="22" textAnchor="middle" fill="#999" fontSize="8" fontFamily="monospace">Skills</text>
-                  <text x="214" y="92" textAnchor="start" fill="#999" fontSize="8" fontFamily="monospace">Experience</text>
-                  <text x="178" y="205" textAnchor="middle" fill="#999" fontSize="8" fontFamily="monospace">Education</text>
-                  <text x="62" y="205" textAnchor="middle" fill="#999" fontSize="8" fontFamily="monospace">Category</text>
-                  <text x="28" y="92" textAnchor="end" fill="#999" fontSize="8" fontFamily="monospace">Semantic</text>
-                </svg>
-
-                <table className="w-full self-center font-mono text-[13px]">
-                  <tbody>
-                    {scores.map((s) => (
-                      <tr key={s.label}>
-                        <td className="whitespace-nowrap py-2 pr-4 text-muted-foreground">{s.label}</td>
-                        <td className="w-full py-2 pr-4">
-                          <div className="h-2 w-full bg-[#f0f0ee]">
-                            <div className="animate-score-bar h-full bg-[#0000FF]" style={{ width: `${Math.round(s.score * 100)}%`, animationDelay: '0.5s' }} />
-                          </div>
-                        </td>
-                        <td className="py-2 text-right tabular-nums font-semibold text-[#111]">{s.score.toFixed(2)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t border-[#111]">
-                      <td className="py-3 pr-4 font-semibold text-[#111]">Overall</td>
-                      <td className="py-3 pr-4">
-                        <div className="h-2 w-full bg-[#f0f0ee]">
-                          <div className="animate-score-bar h-full bg-[#0000FF]" style={{ width: `${Math.round(overall * 100)}%`, animationDelay: '0.7s' }} />
-                        </div>
-                      </td>
-                      <td className="py-3 text-right tabular-nums font-bold text-[#0000FF]">{overall.toFixed(2)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
+              <div className="grid items-center gap-6 md:grid-cols-[1fr_2fr]">
+                <div>
+                  <div className="font-mono text-xs uppercase tracking-widest text-[#555]">Example score</div>
+                  <div className="font-mono text-5xl font-semibold text-[#0000FF]">{overall.toFixed(4)}</div>
+                  <p className="mt-3 max-w-xs text-sm leading-relaxed text-[#555]">
+                    This example uses the default weights. Each result shows the values used for that résumé.
+                  </p>
+                </div>
+                <ScoreBreakdown breakdown={example} />
               </div>
             </div>
           </div>
@@ -352,7 +312,7 @@ export default function Home() {
                 <span className="font-mono text-[13px] font-semibold text-[#111]">The Lab</span>
               </div>
               <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-                TriadRank ATS &middot; v1.0.1
+                TriadRank ATS &middot; <VersionBadge />
               </p>
             </div>
 
@@ -363,6 +323,9 @@ export default function Home() {
               </Link>
               <Link href="/results" className="font-mono text-[12px] text-muted-foreground transition-colors hover:text-[#0000FF]">
                 Results
+              </Link>
+              <Link href="/performance" className="font-mono text-[12px] text-muted-foreground transition-colors hover:text-[#0000FF]">
+                Performance
               </Link>
               <Link href="/methodology" className="font-mono text-[12px] text-muted-foreground transition-colors hover:text-[#0000FF]">
                 Methodology

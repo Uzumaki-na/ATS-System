@@ -1,15 +1,15 @@
 # TriadRank ATS — 3-Tier Resume Scoring & Ranking
 
-> **v1.0.1** · single-host CPU inference · FastAPI (Docker) backend · Next.js 16 frontend
+> Single-host CPU inference · FastAPI (Docker) backend · Next.js 16 frontend · Version `2.0.0` (see [`VERSION`](VERSION) & [`CHANGELOG.md`](CHANGELOG.md))
 
 A complete Applicant Tracking System that scores real PDF résumés against a job
-description and returns a ranked, explained shortlist. Three trained models
-cooperate in a tiered pipeline; the final score is a weighted blend of content
+description and returns a ranked, explained shortlist. A skill extractor and two trained encoders
+work together. The default final score is a weighted blend of content
 overlap, category match, and a cross-encoder fit score. A FastAPI backend
 serves the models in-process from a Dockerized container, and a Next.js
 frontend (`the-lab/`) drives the same path a recruiter would.
 
-**Live:** https://triadrank.vercel.app → Azure Container Apps
+**Live:** https://triadrank.vercel.app → Azure Container Apps · **Release runbook:** [`docs/phase5/deployment.md`](docs/phase5/deployment.md) · **Checklist:** [`docs/phase5/release-checklist.md`](docs/phase5/release-checklist.md)
 
 ---
 
@@ -22,16 +22,18 @@ frontend (`the-lab/`) drives the same path a recruiter would.
 - [API endpoints](#api-endpoints)
 - [Interactive ranker (`run.py`)](#interactive-ranker-runpy)
 - [Training the models](#training-the-models)
+- [Regression checks](#regression-checks)
 - [Evaluation](#evaluation)
 - [Configuration](#configuration)
+- [Operations & release documentation](#operations--release-documentation)
 - [Project structure](#project-structure)
 
 ---
 
 ## How it works (the pipeline)
 
-Candidates flow through three tiers; each tier narrows the field and adds a
-signal. The final score blends all three.
+Tier 3 selects a fixed pool. Both encoders score that same pool before the
+engine trims the final ranking to the requested length.
 
 ```
                          ┌─────────────────────────────────────┐
@@ -43,14 +45,14 @@ signal. The final score blends all three.
                          │  → skill_overlap, keyword_overlap,  │
                          │    content_overlap, experience_years│
                          └───────────────┬─────────────────────┘
-                                         │ top-K
+                                         │ retrieval_k
                          ┌───────────────▼─────────────────────┐
                          │  Tier 2 — Category Encoder          │
                          │  DistilBERT, 24-class, 3-layer head  │
                          │  → predicted category, confidence   │
                          │  → penalty_factor (soft table)      │
                          └───────────────┬─────────────────────┘
-                                         │ survivors
+                                         │ same pool
                          ┌───────────────▼─────────────────────┐
                          │  Tier 1 — Cross-Encoder             │
                          │  BERT, multi-head                   │
@@ -67,25 +69,48 @@ signal. The final score blends all three.
                          └─────────────────────────────────────┘
 ```
 
-**The scoring formula (verified against live data):**
+### Ranking contract
 
+With the same inputs, models and configuration, requesting one result gives
+the first candidate in the longer ranking. The engine compares unrounded
+scores. Ties preserve retrieval order, then input order.
+
+- `inference.retrieval_k` controls the number of candidates passed to both
+  encoders. The default is 100, so every usable PDF in a default upload
+  batch reaches both encoders. Set it to `null` to score the whole pool.
+- `top_k` caps the final list and defaults to 50. Asking for more than the
+  retrieval depth returns at most that depth. Zero skips scoring and returns
+  an empty list. Negative values receive HTTP 422.
+
+### Scoring modes
+
+The API, local ranker and evaluation scripts use `pipeline/scoring.py`.
+The default `weighted` mode uses the following formula.
+
+```text
+final = 0.35 × skill_overlap + 0.15 × keyword_overlap
+      + 0.30 × category_factor + 0.20 × raw_score
 ```
-score_final      = 0.50 · content_overlap + 0.30 · penalty_category + 0.20 · score_ce
-content_overlap  = 0.70 · skill_overlap   + 0.30 · keyword_overlap
-```
 
-- **Content overlap** (50%): how much of the job description's skills/keywords the
-  résumé covers (Jaccard). This is the dominant signal — a candidate with thin
-  coverage can't ride a good cross-encoder score to the top.
-- **Category penalty** (30%): `1.0` for an exact category match, a fractional
-  value from a soft `category_similarity` table for related categories
-  (e.g. `FINANCE↔ACCOUNTANT: 0.85`, `INFORMATION-TECHNOLOGY↔ENGINEERING: 0.75`),
-  and a `0.5` floor for unrelated categories. The code checks both orderings.
-- **Cross-encoder score** (20%): BERT regression head output, used as a tie-breaker.
+Both overlaps are Jaccard similarities. The category factor is 1 for an
+exact match, a configured similarity for related categories and 0.5 by
+default otherwise. For example, a factor of 0.75 contributes 0.225 to the
+score. The cross-encoder produces a regression score and a separate fit
+label. The label probabilities do not enter the formula.
 
-A `legacy` mode (`score_ce × penalty`) is retained in config for A/B comparison.
-Weights live in `config.yaml → inference.scoring`
-(`content_overlap: 0.50 / category: 0.30 / cross_encoder: 0.20`).
+To try **experimental coverage**, set `inference.scoring.mode` to `coverage`
+in `config.yaml` and restart the backend. This replaces skill overlap in
+retrieval and final scoring with the fraction of distinct job skills found
+in the résumé. For a job mentioning Python and SQL, a résumé mentioning
+Python, SQL and Git has coverage 1 and skill overlap 2/3. Extra words can
+still affect keyword overlap and the encoders. If no job skills are detected,
+coverage is `null` and keywords supply the full content contribution in this
+mode. Each detected job skill counts equally, including optional mentions.
+Missing evidence leaves proficiency unknown.
+
+`legacy` uses weighted retrieval and multiplies the raw score by the category
+factor. Configured weights must be finite, nonnegative and sum to one within
+each tier.
 
 See `the-lab/app/methodology/page.tsx` (and `/methodology` in the running app)
 for the full, source-faithful write-up of each tier, including architecture
@@ -95,24 +120,39 @@ diagrams and citations.
 
 ## Run the backend (Docker — recommended)
 
-The Dockerized backend is the verified path. You need a `.env` for the HF
-checkpoint repos.
+The Python 3.11 Docker image does **not** bake private checkpoints or
+`data/skill_db.json`. Provision `data/skill_db.json` with digest verification
+(`scripts/build_skill_db.py`) and mount `data/skill_db.json`, `checkpoints/`,
+and an offline HuggingFace base-model cache read-only at runtime.
+`docker-compose.yml` sets `create_host_path: false` on every bind mount so
+missing host assets fail closed instead of creating empty directories, and
+binds `127.0.0.1:8000` by default. See
+[`docs/phase5/deployment.md`](docs/phase5/deployment.md) and the companion
+[`docs/phase5/docker-validation.md`](docs/phase5/docker-validation.md) runbook
+for provisioning, trusted release gates, and rollback procedures.
 
 ```bash
-cp .env.example .env          # fill in HF_TOKEN + the checkpoint repo ids
-docker compose up -d --build  # first start downloads ~1.4 GB of weights
+cp .env.example .env          # set TRIADRANK_API_KEY, EXPECTED_SKILL_DB_SHA256, and host asset paths
+docker compose up -d --build  # TRIADRANK_ENV=production requires Bearer TRIADRANK_API_KEY
 docker compose logs -f triadrank-ats   # watch for "Pipeline initialized successfully"
 ```
+
+Required offline Compose variables (see `.env.example` for full list):
+- `TRIADRANK_ENV` (default `production` — protected endpoints require `Authorization: Bearer <TRIADRANK_API_KEY>`, failing closed with HTTP `503` if unset). Local dev defaults keep auth optional when `TRIADRANK_ENV` and `TRIADRANK_API_KEY` are unset.
+- `TRIADRANK_SKILL_DB_PATH` (default `./data/skill_db.json` → mounted `:ro`) and `EXPECTED_SKILL_DB_SHA256`.
+- `TRIADRANK_CHECKPOINTS_DIR` (default `./checkpoints` → mounted `:ro`).
+- `TRIADRANK_HF_CACHE_DIR` (default `./hf-cache` → mounted `:ro` at `/opt/hf-cache`) and `HF_HUB_CACHE_CONTAINER` (`/opt/hf-cache/hub` for standard `HF_HOME` layout, or `/opt/hf-cache` for flat hub dir).
+- `BIND_ADDRESS` (default `127.0.0.1`), `HOST_PORT` (default `8000`), `TRIADRANK_IMAGE` (default `triadrank-ats:2.0.0-rc`).
+- `HF_TOKEN`, `CHECKPOINT_REPO_CROSS`, and `CHECKPOINT_REPO_CATEGORY` are **not** required for offline preprovisioned runtime.
+- GLiNER is optional (`INSTALL_GLINER=0` default); when absent or offline the extractor falls back to regex job titles (`gliner_status="fallback_regex"`).
 
 Smoke test once it's healthy:
 
 ```bash
-curl http://localhost:8000/health        # → {"status":"healthy","models_loaded":true,...}
-curl http://localhost:8000/categories    # → {"categories":["ACCOUNTANT",...24 total]}
+curl http://127.0.0.1:8000/health        # → {"status":"healthy","models_loaded":true,...}
+curl http://127.0.0.1:8000/capabilities  # → {"version":"2.0.0","auth_required":true,...}
+curl http://127.0.0.1:8000/categories    # → {"categories":["ACCOUNTANT",...24 total]}
 ```
-
-See `.env.example` for the required environment variables (`HF_TOKEN`,
-`CHECKPOINT_REPO_CROSS`, `CHECKPOINT_REPO_CATEGORY`, etc.).
 
 ---
 
@@ -131,40 +171,92 @@ uvicorn api.main:app --host 127.0.0.1 --port 8000
 ## Run the frontend (`the-lab/`)
 
 `the-lab/` is a Next.js 16 app (Turbopack, React 19). It talks to the backend
-same-origin through a proxy, so the browser never sees the backend URL.
+same-origin through a safe streaming App Router proxy, so the browser never
+sees the backend URL.
 
 ```bash
 cd the-lab
-npm install
+npm ci
 npm run dev               # http://localhost:3000
 ```
 
-`the-lab/next.config.ts` defines `rewrites()` that proxies
-`/api/:path*` → `${BACKEND_URL||http://localhost:8000}/:path*`. Set
-`BACKEND_URL` only when the backend is not on `localhost:8000` (e.g. in a
-compose setup: `BACKEND_URL=http://triadrank-ats:8000`). The sandbox fetches
-the 24 categories at runtime from `/api/categories`, and the dropzone accepts
-`.pdf` only (the `/rank/pdf` route rejects non-PDFs).
+`the-lab/app/api/[...path]/route.ts` (backed by `the-lab/lib/proxy.ts`)
+replaces Next.js `rewrites()` to avoid ~10 MiB rewrite truncation and enforce:
+- Fixed SSRF-safe `BACKEND_URL` (default `http://localhost:8000`; `redirect: "manual"`).
+- Strict method + path allowlist (blocks path traversal and unlisted routes with `404`).
+- Bounded streaming body cap (`MAX_PROXY_BODY_BYTES`, default `28 MiB`, hard cap `64 MiB`).
+- Safe header allowlist (forwards valid `Authorization: Bearer <token>`; strips `Cookie`, `Host`, `Origin`, `Referer`, and forwarding headers).
+
+The frontend reads live upload/auth limits from `GET /api/capabilities` and
+keeps any API key, run results, and activity logs strictly in React memory
+(never written to `localStorage`, `sessionStorage`, or cookies). The dropzone
+accepts `.pdf` only (`/rank/pdf` rejects non-PDFs). See
+[`docs/phase5/frontend.md`](docs/phase5/frontend.md) for details.
 
 ---
 
 ## API endpoints
 
-| Method | Path | Purpose |
-|--------|------|---------|
-| GET | `/` | API root. |
-| GET | `/health` | `200` + `models_loaded:true` when ready; `503` when degraded. |
-| GET | `/categories` | The 24 job categories. |
-| POST | `/rank` | Rank pre-extracted candidate texts (JSON). |
-| POST | `/rank/single` | Rank one candidate (JSON body: `candidate_text`, `job_description`, `job_category`). |
-| POST | `/rank/pdf` | **Rank candidate PDF uploads** — the route the frontend uses. Multipart: `job_description`, `job_category`, `files`. |
-| POST | `/extract` | Extract entities (skills/titles/education/years) from raw résumé text (JSON body: `resume_text`). |
-| GET | `/categories/{id}/name` | Resolve a category id to its name. |
+When `TRIADRANK_ENV=production` (or whenever `TRIADRANK_API_KEY` is non-empty),
+protected routes require `Authorization: Bearer <TRIADRANK_API_KEY>` (failing
+closed with HTTP `503` if unset in production). See
+[`docs/phase5/api.md`](docs/phase5/api.md) for full hardening, rate-limit, CORS,
+and body-limit details.
 
-`/rank/pdf` response (per-candidate): `candidate_id`, `final_score`, `raw_score`,
-`label` (Good/Potential/Bad Fit), `label_probabilities`, `category.{predicted,match,confidence}`,
-`skill_overlap`, `keyword_overlap`, `skills[]`, `experience_years`, `education[]`,
-`processing_time_seconds`.
+| Method | Path | Auth | Purpose |
+|--------|------|------|---------|
+| GET | `/` | Public | API root. |
+| GET | `/health` | Public | `200` + `models_loaded:true` when ready; `503` when degraded. |
+| GET | `/capabilities` | Public | Version (`2.0.0`), upload/JD caps, and `auth_required` flag (`no-store`). |
+| GET | `/categories` | Public | The 24 job categories. |
+| GET | `/categories/{id}/name` | Public | Resolve a category id to its name. |
+| POST | `/rank` | Protected | Rank pre-extracted candidate texts (JSON). |
+| POST | `/rank/single` | Protected | Rank one candidate (JSON body: `candidate_text`, `job_description`, `job_category`). |
+| POST | `/rank/pdf` | Protected | **Rank candidate PDF uploads** — the route the frontend uses. Multipart: `job_description`, `job_category`, `files`. |
+| POST | `/extract` | Protected | Extract entities (skills/titles/education/years) from raw résumé text (JSON body: `resume_text`). |
+| GET | `/diagnostics/phase2` | Protected | Aggregate Phase 2 evaluation diagnostics. |
+| GET | `/diagnostics/phase4` | Protected | Saved Phase 4 CPU benchmark diagnostics. |
+| GET | `/runtime/stats` | Protected | Live aggregate admission/runtime stats (no private payloads). |
+
+### Reading a ranking
+
+`/rank` accepts nonblank texts with unique candidate IDs. Both batch endpoints
+accept an optional `top_k`. Responses report `total_candidates` (valid inputs),
+`scored_candidates`, `returned_candidates`, `scoring_mode`, `retrieval_k` and
+`processing_time_seconds` for the batch. The deprecated candidate field
+`processing_time` repeats pipeline batch time.
+
+Each result includes `score_breakdown.mode` and `score_breakdown.components`.
+For each component, `value × weight = contribution`. Sum the unrounded
+contributions and round to four decimals to reproduce `final_score`.
+`matched_job_skills`, `unmatched_job_skills` and `skill_coverage` explain
+the extracted skill evidence. Experience is estimated from stated durations
+and overlapping year ranges, which can also include education. The UI shows
+unknown when a duration or degree cannot be extracted.
+
+### PDF outcomes
+
+`/rank/pdf` returns an ordered `documents` entry for each file. Join a result
+to its file by `document_id`. Unique filenames keep their original
+`candidate_id`. Repeated filenames gain a one-based upload index, such as
+`resume.pdf#2`.
+
+| Status | Meaning |
+|---|---|
+| `ranked` | Included in the returned list |
+| `not_returned` | Parsed successfully and outside the returned list |
+| `skipped` | Failed validation or extraction. See `code` and `message` |
+
+Mixed batches return HTTP 200 with valid results and file diagnostics.
+When every file fails, read `detail.documents` on HTTP 400 or 413 if any file
+was oversized. More than `MAX_PDF_FILES` (default 20) rejects the whole request
+with 413. `MAX_PDF_BYTES` defaults to 10 MiB per file, `MAX_BATCH_BYTES`
+defaults to 25 MiB aggregate across all uploaded files, and
+`MAX_JOB_DESCRIPTION_CHARS` defaults to 30,000. `BodySizeLimitMiddleware`
+enforces raw aggregate caps (`MAX_BATCH_BYTES + 1 MiB` multipart overhead for
+`/rank/pdf`; `5 MiB` for JSON endpoints) before parsing and returns HTTP 413
+(`X-Error-Code: payload_too_large`). Configure a matching request size limit
+at ingress to bound incoming traffic.
 
 ---
 
@@ -172,7 +264,8 @@ the 24 categories at runtime from `/api/categories`, and the dropzone accepts
 
 `run.py` is an app-style CLI that walks you through selecting a résumé folder
 (PDFs scanned recursively), a job-description `.txt`, a job category, local vs
-API mode, `pipeline_top_k` / `top_k`, and output format (CSV/JSON).
+API mode, local retrieval depth, final result limit and output format (CSV/JSON).
+In API mode the server controls retrieval depth.
 
 ```bash
 python run.py
@@ -212,16 +305,76 @@ Architecture: DistilBERT encoder + 3-layer classifier head
 ### Model 3: Extractor (retrieval + entities)
 Not a fine-tuned NER model — uses rule-based and zero-shot extraction:
 - **Skills** — `SkillTrie`, an Aho-Corasick automaton over `data/skill_db.json`
-  (~31k skills/aliases), word-boundary guarded.
-- **Job titles** — GLiNER zero-shot NER (`urchade/gliner_medium-v2.1`, labels
-  `["job title","position"]`, threshold 0.5), with regex fallback.
+  (~31k skills/aliases), word-boundary guarded. `data/skill_db.json` is excluded
+  from git and Docker images; provision it via `scripts/build_skill_db.py` with
+  `--expected-sha256`.
+- **Job titles** — optional GLiNER zero-shot NER (`urchade/gliner_medium-v2.1`,
+  labels `["job title","position"]`, threshold 0.5; `INSTALL_GLINER=0` default
+  in Docker), falling back cleanly to regex (`gliner_status="fallback_regex"`).
 - **Education / experience-years / date ranges** — regex.
 
 ---
 
+## Regression checks
+
+The GitHub Actions workflow in `.github/workflows/ci.yml` runs on pushes
+and pull requests (`ranking`, `docker-smoke`, and `web` jobs; read-only
+`contents: read` permissions, never pushing images). Reproduce the CPU checks
+in a fresh Python 3.11 environment without private checkpoints or datasets:
+
+```bash
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 OMP_NUM_THREADS=2 \
+  python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.9.1
+python -m pip install -r requirements-ci.txt
+python -m compileall -q api data models pipeline scripts run.py
+python -m pytest -q -m "not model" \
+  tests/backend/test_config.py tests/backend/test_pdf_processing.py \
+  tests/backend/test_ranking_contract.py tests/backend/test_upload_contract.py \
+  tests/backend/test_audit_fixes.py tests/backend/test_phase3_evidence.py \
+  tests/backend/test_phase2*.py tests/backend/test_phase4*.py \
+  tests/backend/test_phase5_api.py tests/backend/test_phase5_capacity.py \
+  tests/backend/test_phase5_quality*.py tests/backend/test_phase5_release*.py
+```
+
+Version `2.0.0` (root `VERSION`) aligns Python 3.11 CI, `requirements-prod.txt`,
+`requirements-prod.lock.txt`, and the Docker `synthetic-smoke` offline job
+(including `test_phase5_release.py` and `test_phase5_release_docker.py`).
+For trusted release validation and rollback rehearsal, see
+[`docs/phase5/deployment.md`](docs/phase5/deployment.md) and
+[`docs/phase5/release-checklist.md`](docs/phase5/release-checklist.md).
+
+Run the frontend checks with Node 24 from `the-lab/`:
+
+```bash
+npm ci
+npm run lint -- --max-warnings=0
+npm run typecheck
+npm test
+npm run build
+npx playwright install --with-deps chromium
+PLAYWRIGHT_USE_START=1 BACKEND_URL=http://127.0.0.1:19999 \
+  npx playwright test --retries=0 \
+  ranking-contract.spec.ts phase3-evidence.spec.ts phase4-performance.spec.ts phase5-frontend.spec.ts
+```
+
+With the full development dependencies, local datasets, skill dictionary,
+spaCy model and trained checkpoints, run `python -m pytest` from the root.
+With the API running, `npx playwright test` in `the-lab/` also exercises
+the real PDF flow.
+
 ## Evaluation
 
-All metrics below were generated by `scripts/run_all_metrics.py` against the retrained zero-leakage checkpoints (`checkpoints/*/training_summary.json`, `checkpoints/category_encoder/pdf_deployment_eval.json`, `reports/all_metrics_summary.json`, `reports/baselines.json`, `evaluation_report.{json,csv}`).
+**Historical results.** The tables below predate the updated retrieval
+and PDF cleaning behavior. They measure category retrieval and component
+performance. They do not establish gains for experimental coverage or
+measure which candidate a recruiter would choose within one category.
+
+`scripts/eval_rank_pdfs.py` uses the configured retrieval depth. Its optional
+`--pipeline_top_k` override applies only to local evaluation. `--top_k` limits
+the returned list. For full-pool comparisons, `scripts/run_all_metrics.py`
+runs the production pipeline with uncapped retrieval and compares weighted,
+coverage and legacy scores on the same features. It requires the local
+artifacts and writes evaluation reports.
 
 ### 1. Strictly Unseen 24-Way PDF Retrieval (0% Train Overlap)
 
@@ -284,13 +437,30 @@ All outputs are written under `reports/` with provenance metadata (`git_sha`,
 All settings live in `config.yaml`. Key sections:
 
 - `models.*` — pretrained model names, `save_path` per tier, `max_seq_length`.
-- `inference` — `top_k`, `threshold_score`, `device`, `tier3.*`
+- `inference` — `retrieval_k`, `top_k`, `threshold_score`, `device`, `tier3.*`
   (`use_gliner`, `skill_extractor_mode: "trie"`, `keyword_weight: 0.3`,
   `skill_weight: 0.7`).
-- `inference.scoring` — `mode: "weighted"` (default) vs `"legacy"`, and the three
+- `inference.scoring` — `mode: "weighted"` (default), `"coverage"` or `"legacy"`, and the three
   blend weights (`content_overlap: 0.50`, `category: 0.30`, `cross_encoder: 0.20`).
 - `penalties.category_similarity` — the soft related-category table (both
   orderings checked); `penalties.category_mismatch: 0.5` is the unrelated floor.
+
+---
+
+## Operations & release documentation
+
+- [`CHANGELOG.md`](CHANGELOG.md) — `2.0.0` release notes vs `3012968` (`v1.1.1`).
+- [`docs/phase5/deployment.md`](docs/phase5/deployment.md) — Python 3.11 runtime, private asset provisioning, auth contract, trusted `release.yml` gate, and rollback runbook.
+- [`docs/phase5/release-checklist.md`](docs/phase5/release-checklist.md) — Fail-closed pre-release checklist and current human-approval status.
+- [`docs/phase5/api.md`](docs/phase5/api.md) — Backend API hardening, `/capabilities`, auth, rate limiting, and body limits.
+- [`docs/phase5/frontend.md`](docs/phase5/frontend.md) — Streaming App Router proxy, in-memory auth, and frontend verification.
+- [`docs/phase5/capacity.md`](docs/phase5/capacity.md) — Bounded local CPU capacity & overload-recovery report.
+- [`docs/phase5/quality_report.md`](docs/phase5/quality_report.md) & [`docs/phase5/quality_v2_report.md`](docs/phase5/quality_v2_report.md) — Synthetic offline quality diagnostics (`candidate_v2` not promoted).
+- Companion operational runbooks (prepared separately by platform workers):
+  - [`docs/phase5/docker-validation.md`](docs/phase5/docker-validation.md) — Docker Compose & container smoke validation.
+  - [`docs/phase5/azure.md`](docs/phase5/azure.md) — Azure Container Apps backend deployment guide.
+  - [`docs/phase5/vercel.md`](docs/phase5/vercel.md) — Vercel frontend (`the-lab/`) deployment guide.
+- Earlier phase reports: [`docs/phase2/report.md`](docs/phase2/report.md), [`docs/phase3/README.md`](docs/phase3/README.md), [`docs/phase4/report.md`](docs/phase4/report.md).
 
 ---
 
@@ -298,28 +468,48 @@ All settings live in `config.yaml`. Key sections:
 
 ```
 ATS-System/
-├── api/main.py                 # FastAPI app + lifespan (loads the pipeline)
-├── pipeline/inference.py       # TriadRankPipeline: the 3 tiers + weighted blend
+├── VERSION                     # Single source of truth for app version (2.0.0)
+├── CHANGELOG.md                # Release history & 2.0.0 notes
+├── .gitattributes              # LF normalization & binary asset rules
+├── .github/workflows/          # ci.yml (offline CPU/Docker/web) + release.yml (trusted gate)
+├── api/
+│   ├── main.py                 # FastAPI app, routes, lifespan
+│   ├── concurrency.py          # Bounded admission queue & 503 overload handling
+│   ├── observability.py        # Optional OTel hooks & secret-redacting log filter
+│   ├── rate_limit.py           # Bounded sliding-window rate limiter & trusted proxies
+│   ├── security.py             # Auth, CORS, body limits, security headers
+│   ├── uploads.py              # PDF validation and per-file outcomes
+│   └── version.py              # Reads root VERSION
+├── pipeline/
+│   ├── inference.py            # Retrieval and reranking
+│   ├── evidence.py             # Matched/unmatched skill & snippet evidence
+│   ├── registry.py             # Model registry manifest & SHA-256 verification
+│   └── scoring.py              # Shared features and score contributions
 ├── models/
 │   ├── cross_encoder.py        # BERT + multi-head (regression + classification)
 │   ├── category_encoder.py     # DistilBERT + 3-layer 24-class classifier
-│   ├── extractor.py            # SkillTrie + GLiNER titles + regex education
+│   ├── extractor.py            # SkillTrie + optional GLiNER + regex fallback
 │   └── skill_trie.py           # Aho-Corasick skill matcher
 ├── data/
-│   ├── skill_db.json           # ~31k skills/aliases for the SkillTrie
 │   ├── pdf_processing.py       # pdfplumber/pypdf text extraction
-│   └── loaders.py              # dataset loaders + cleaning
-├── config.yaml                 # all knobs (models, scoring, penalties)
-├── Dockerfile                  # CPU inference image (checkpoints fetched at runtime)
-├── docker-compose.yml          # triadrank-ats service + hf-cache volume
-├── requirements.txt            # full dev/training deps
-├── requirements-prod.txt       # runtime-only deps baked into the image
-├── run.py                      # interactive CLI ranker
-├── scripts/                    # train_* / eval_rank_pdfs
-├── the-lab/                    # Next.js 16 frontend (sandbox → results → detail)
-├── tests/                      # backend + frontend test suites
-├── datasets/                   # training data + resume_pdfs/<CATEGORY>/
-└── checkpoints/                # trained best_model.pt per tier (gitignored)
+│   ├── loaders.py              # Dataset loaders + cleaning
+│   └── skill_db.json           # Privately provisioned (~31k skills; gitignored & dockerignored)
+├── config.yaml                 # All knobs (models, scoring, penalties)
+├── Dockerfile                  # Multi-stage Python 3.11 CPU image (no private assets baked)
+├── docker-compose.yml          # Hardened service with explicit :ro bind mounts
+├── .env.example                # Runtime & Compose env template
+├── requirements-prod.txt       # Runtime-only Python 3.11 CPU deps
+├── requirements-prod.lock.txt  # Exact verified Python 3.11 CPU snapshot
+├── requirements-ci.txt         # Constrained offline CI test deps
+├── requirements-observability.txt  # Optional OpenTelemetry deps
+├── run.py                      # Interactive CLI ranker
+├── benchmarks/                 # Synthetic Phase 2 benchmark schema & fixture
+├── docs/                       # Phase 2–5 reports, runbooks & release checklist
+├── scripts/                    # build_skill_db.py, train_*, eval_*, phase2–phase5/
+├── the-lab/                    # Next.js 16 frontend + streaming /api/[...path] proxy
+├── tests/                      # Backend + frontend unit & Playwright suites
+├── datasets/                   # Local training data + resume_pdfs/ (gitignored)
+└── checkpoints/                # Trained best_model.pt per tier (gitignored)
 ```
 
 ---

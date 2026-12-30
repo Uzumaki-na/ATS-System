@@ -44,7 +44,7 @@ except ImportError:
 # DATA CLEANING FUNCTIONS
 # =============================================================================
 
-def clean_text(text: str) -> str:
+def clean_text(text: str, *, preserve_skill_punctuation: bool = False) -> str:
     """
     Clean and normalize text data.
     
@@ -69,14 +69,24 @@ def clean_text(text: str) -> str:
     # Remove email addresses
     text = re.sub(r'\S+@\S+', ' ', text)
     
-    # Remove phone numbers (various formats)
-    text = re.sub(r'[\+\(]?[0-9][0-9 \(\)\-]{8,}[0-9]', ' ', text)
-    
+    # A spaced year range such as "2018 - 2020" also matches the phone
+    # pattern. Keep it for entity extraction without changing trained inputs.
+    phone = r"[\+(]?[0-9][0-9 ()-]{8,}[0-9]"
+    if preserve_skill_punctuation:
+        years = r"\b(?:19|20)\d{2}\s*-\s*(?:19|20)\d{2}\b"
+        text = re.sub(f"({years})|{phone}", lambda m: m.group(1) or " ", text)
+    else:
+        text = re.sub(phone, " ", text)
+
     # Remove extra whitespace
     text = re.sub(r'\s+', ' ', text)
     
-    # Remove special characters but keep basic punctuation
-    text = re.sub(r'[^\w\s\.\,\-\(\)]', ' ', text)
+    # The PDF extractor needs technical names intact. Model tokenization
+    # keeps the same punctuation normalization used during training.
+    if preserve_skill_punctuation:
+        text = re.sub(r"[^\w\s.,()+#/–—-]", " ", text)
+    else:
+        text = re.sub(r"[^\w\s.,()-]", " ", text)
     
     # Strip leading/trailing whitespace
     text = text.strip()
@@ -84,7 +94,7 @@ def clean_text(text: str) -> str:
     return text
 
 
-def clean_resume_text(text: str) -> str:
+def clean_resume_text(text: str, *, preserve_skill_punctuation: bool = False) -> str:
     """
     Specialized cleaning for resume text.
     
@@ -97,8 +107,7 @@ def clean_resume_text(text: str) -> str:
     if pd.isna(text) or not isinstance(text, str):
         return ""
     
-    # Apply basic text cleaning
-    text = clean_text(text)
+    text = clean_text(text, preserve_skill_punctuation=preserve_skill_punctuation)
     
     # Normalize common resume abbreviations
     replacements = {
@@ -120,13 +129,22 @@ def clean_resume_text(text: str) -> str:
     # Remove multiple periods
     text = re.sub(r'\.{2,}', '.', text)
     
-    # Ensure proper spacing around punctuation
-    text = re.sub(r'\s*([\.\,\-\(\)])\s*', r'\1 ', text)
+    # Keep .NET, Next.js, CI/CD, degree abbreviations and hyphenated skills
+    # intact until entity extraction. The encoders clean their own inputs.
+    if preserve_skill_punctuation:
+        text = re.sub(r"\s*,\s*", ", ", text)
+    else:
+        text = re.sub(r'\s*([\.\,\-\(\)])\s*', r'\1 ', text)
     
     # Final whitespace cleanup
     text = re.sub(r'\s+', ' ', text).strip()
     
     return text
+
+
+def clean_pdf_text(text: str) -> str:
+    """Prepare résumé text for extraction before the encoders normalize it."""
+    return clean_resume_text(text, preserve_skill_punctuation=True)
 
 
 def extract_skills(text: str) -> List[str]:

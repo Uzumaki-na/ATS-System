@@ -1,0 +1,113 @@
+name: Regression checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ranking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      OMP_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements-prod.txt
+            requirements-ci.txt
+      - name: Install CPU test dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.9.1
+          python -m pip install -r requirements-ci.txt
+      - name: Check Python syntax and offline contracts
+        run: |
+          python -m compileall -q api data models pipeline scripts run.py
+          python -m pytest -q -m "not model" \
+            tests/backend/test_config.py tests/backend/test_pdf_processing.py \
+            tests/backend/test_ranking_contract.py tests/backend/test_upload_contract.py \
+            tests/backend/test_audit_fixes.py tests/backend/test_phase3_evidence.py \
+            tests/backend/test_phase2*.py tests/backend/test_phase4*.py \
+            tests/backend/test_phase5_api.py tests/backend/test_phase5_capacity.py \
+            tests/backend/test_phase5_quality*.py tests/backend/test_phase5_release*.py
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - name: Build clean synthetic-only CPU image (no private assets, no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          provenance: false
+          tags: triadrank-ats:ci-smoke
+          build-args: |
+            BUILD_PROFILE=synthetic-smoke
+            INSTALL_GLINER=0
+            INSTALL_OBSERVABILITY=0
+            BAKE_MODELS=0
+            GIT_SHA=${{ github.sha }}
+            GIT_TAG=ci-smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Offline synthetic-only container smoke check
+        run: |
+          docker run --rm --network none \
+            --security-opt no-new-privileges:true \
+            --cap-drop ALL \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=128m \
+            -e TMPDIR=/tmp \
+            -e HF_HUB_OFFLINE=1 \
+            -e TRANSFORMERS_OFFLINE=1 \
+            triadrank-ats:ci-smoke \
+            sh -eu -c 'test "$(id -u)" != "0" && python scripts/phase5/smoke_check.py --check-no-private-assets'
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    defaults:
+      run:
+        working-directory: the-lab
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: the-lab/package-lock.json
+      - run: npm ci
+      - run: npm run lint -- --max-warnings=0
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Run deterministic offline Playwright suite against production build
+        env:
+          PLAYWRIGHT_USE_START: "1"
+          BACKEND_URL: "http://127.0.0.1:19999"
+        run: npx playwright test --retries=0 ranking-contract.spec.ts phase3-evidence.spec.ts phase4-performance.spec.ts phase5-frontend.spec.ts

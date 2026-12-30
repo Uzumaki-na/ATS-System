@@ -1,0 +1,47 @@
+{
+  "app_name": "triadrank-ats",
+  "resource_group": "rg-ats-system",
+  "location": "eastus",
+  "managed_environment_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ats-system/providers/Microsoft.App/managedEnvironments/REPLACE-WITH-ENV-NAME",
+  "user_assigned_identity_id": null,
+  "baseline_revision": "triadrank-ats--v111-12272341",
+  "candidate_revision_suffix": "v200-replace-sha",
+  "candidate_image": "replacewithacr.azurecr.io/triadrank-ats@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "expected_version": "2.0.0",
+  "registry": {
+    "server": "replacewithacr.azurecr.io",
+    "auth_mode": "managed_identity"
+  },
+  "secrets": {
+    "triadrank_api_key": {
+      "name": "triadrank-api-key",
+      "key_vault_url": "https://replace-with-kv.vault.azure.net/secrets/triadrank-api-key/00000000000000000000000000000000"
+    },
+    "expected_skill_db_sha256": {
+      "name": "expected-skill-db-sha256",
+      "key_vault_url": "https://replace-with-kv.vault.azure.net/secrets/expected-skill-db-sha256/00000000000000000000000000000000"
+    }
+  },
+  "storage": {
+    "volume_name": "triadrank-assets",
+    "environment_storage_name": "triadrank-assets-ro",
+    "data_subpath": "data",
+    "checkpoints_subpath": "checkpoints",
+    "hf_cache_subpath": "hf-cache",
+    "hf_hub_cache_container": "/opt/hf-cache/hub",
+    "mount_options": "ro,nobrl,dir_mode=0555,file_mode=0444"
+  },
+  "cors_origins": [
+    "https://replace-with-your-app.vercel.app"
+  ],
+  "resources": {
+    "cpu": 2.0,
+    "memory": "4Gi",
+    "min_replicas": 1,
+    "max_replicas": 1
+  },
+  "api_port": 8000,
+  "canary_weight": 10,
+  "staging_label": "staging",
+  "max_approval_age_hours": 24
+}

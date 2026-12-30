@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import CodeBlock from '@/components/code-block'
 import MobileToc from '@/components/mobile-toc'
+import VersionBadge from '@/components/version-badge'
 
 const tocLinks = [
   { href: '#overview', label: '1. Overview' },
@@ -9,17 +10,17 @@ const tocLinks = [
   { href: '#tier2', label: '4. Tier 2: Category Encoder' },
   { href: '#tier1', label: '5. Tier 1: Cross-Encoder' },
   { href: '#scoring', label: '6. Scoring & Ranking' },
-  { href: '#bias', label: '7. Bias Mitigation' },
+  { href: '#bias', label: '7. Review and limitations' },
   { href: '#references', label: '8. References' },
 ]
 
 export default function MethodologyPage() {
 
   return (
-    <div className="mx-auto flex justify-center">
+    <div className="mx-auto flex w-full min-w-0 justify-center">
       {/* ─── Sidebar TOC ──────────────────────────────────────── */}
       <aside className="sticky top-[56px] hidden h-[calc(100vh-56px)] w-[250px] shrink-0 overflow-y-auto border-r border-[#111] p-6 lg:block">
-        <nav>
+        <nav aria-label="Methodology contents">
           <h2 className="mb-4 font-mono text-xs uppercase tracking-[0.15em]" style={{ color: '#666' }}>
             Contents
           </h2>
@@ -41,7 +42,7 @@ export default function MethodologyPage() {
               <dt className="font-mono text-[11px] uppercase tracking-[0.1em]" style={{ color: '#666' }}>
                 Version
               </dt>
-              <dd className="font-mono text-[11px] text-[#111]">v1.0.1</dd>
+              <dd className="font-mono text-[11px] text-[#111]"><VersionBadge /></dd>
             </div>
             <div className="flex justify-between">
               <dt className="font-mono text-[11px] uppercase tracking-[0.1em]" style={{ color: '#666' }}>
@@ -61,13 +62,19 @@ export default function MethodologyPage() {
 
       {/* ─── Main Content ───────────────────────────────────── */}
 
-      <main className="stagger-delay w-full max-w-[860px] px-6 py-12 sm:px-8">
+      <article aria-labelledby="methodology-heading" className="stagger-delay w-full min-w-0 max-w-[860px] px-4 py-10 sm:px-8 sm:py-12">
         {/* Header strip */}
-        <div className="mb-10 animate-fade-in-up border-b border-[#111] pb-3">
+        <header className="mb-10 animate-fade-in-up border-b border-[#111] pb-4">
           <span className="font-mono text-xs tracking-[0.15em]" style={{ color: '#666' }}>
             RESEARCH PAPER | TRIADRANK-2026
           </span>
-        </div>
+          <h1
+            id="methodology-heading"
+            className="mt-2 font-heading text-3xl font-bold tracking-tight text-[#111] sm:text-4xl"
+          >
+            Methodology
+          </h1>
+        </header>
 
         {/* ─── Mobile TOC ─────────────────────────────── */}
         <MobileToc />
@@ -92,23 +99,23 @@ export default function MethodologyPage() {
         <section id="architecture" className="mb-12 animate-fade-in-up scroll-mt-20">
           <h2 className="mb-4 text-2xl font-semibold">2. Architecture</h2>
           <p className="mb-4 leading-relaxed">
-            The pipeline is organized as a strict linear cascade. Each tier reduces the candidate set before
-            passing results to the next, enabling efficient processing of large resume pools.
+            The extractor orders candidates by content similarity. By default, up to 100 reach both
+            learned models. The engine applies the requested result limit after final scoring, so asking
+            for a shorter list preserves the order of the leading candidates.
           </p>
-          <div className="mb-4 border border-[#111] bg-[#F0F0EE] p-4 font-mono text-sm">
+        <div className="mb-4 overflow-x-auto border border-[#111] bg-[#F0F0EE] p-4 font-mono text-sm">
             score<sub>final</sub> = 0.50 · content<sub>overlap</sub> + 0.30 · penalty<sub>category</sub> + 0.20 · score<sub>ce</sub>
           </div>
           <p className="mb-4 leading-relaxed">
-            The default <code className="font-mono text-[13px]">weighted</code> blend combines three independent
+            The default <code className="font-mono text-[13px]">weighted</code> blend combines three
             signals: a content-overlap term produced by Tier 3 (skill + keyword Jaccard against the job
             description), a category-mismatch penalty factor from Tier 2 (1.0 for an exact category match,
             a soft penalty for a related category, 0.5 for an unrelated one), and the deep cross-encoder
             regression score from Tier 1. Weights are configurable in <code className="font-mono text-[13px]">config.yaml</code>.
           </p>
           <p className="leading-relaxed">
-            The content-overlap term &mdash; which directly reflects the resume-vs-JD text &mdash; carries half of
-            the final score, while the category gate applies a soft similarity penalty and the cross-encoder
-            provides a semantic tie-breaker. A legacy <code className="font-mono text-[13px]">raw_score &middot; penalty</code>
+            Content contributes up to 0.50, category compatibility up to 0.30 and the cross-encoder
+            up to 0.20. A legacy <code className="font-mono text-[13px]">raw_score &middot; penalty</code>
             mode is retained for A/B comparison.
           </p>
         </section>
@@ -136,24 +143,16 @@ export default function MethodologyPage() {
 
           <h3 className="mb-3 mt-8 text-xl font-semibold">Job Titles &mdash; GLiNER (zero-shot NER)</h3>
           <p className="mb-3 leading-relaxed">
-            Experience <em>job titles</em> are extracted with GLiNER, a zero-shot NER model prompted with the
-            labels <code className="font-mono text-[13px]">["job title", "position"]</code> at
-            threshold 0.5. GLiNER catches whole title spans that a keyword list misses &mdash; e.g. &ldquo;Systems
-            Administrator&rdquo; &mdash; because it reads the span in context rather than matching a fixed string.
-            On any load or inference failure the extractor silently falls back to a regex title path, so a GLiNER
-            fault cannot break Tier 3.
+            GLiNER looks for spans labeled <code>job title</code> or <code>position</code>.
+            If the model fails to load, the extractor uses regular expressions.
+            The health endpoint reports which path is active.
           </p>
 
           <h3 className="mb-3 mt-8 text-xl font-semibold">Education &mdash; Regex (intentionally not GLiNER)</h3>
           <p className="mb-3 leading-relaxed">
-            Education stays on a regex path: spelled-out degrees are a structural miss for GLiNER at every tested
-            threshold, so routing them through GLiNER regresses extraction to zero. The regex segments the text
-            on <code className="font-mono text-[13px]">".&nbsp;" + whitespace</code>
-            (<code className="font-mono text-[13px]">re.split(r'\.\s+', text)</code>) rather than a bare
-            <code className="font-mono text-[13px]"> split('.')</code> &mdash; the latter shattered
-            abbreviation degrees (<code className="font-mono text-[13px]">A.S.</code>,
-            <code className="font-mono text-[13px]"> B.S.</code>, <code className="font-mono text-[13px]">M.S.</code>,
-            <code className="font-mono text-[13px]"> Ph.D.</code>) into fragments that matched no degree pattern.
+            Regular expressions extract degree mentions. Splitting sentences at periods followed by
+            whitespace helps preserve abbreviations such as B.S. and Ph.D. The results show the
+            extracted text. If no evidence is available, the degree stays unknown.
           </p>
 
           <h3 className="mb-3 mt-8 text-xl font-semibold">Content Overlap = Skill + Keyword (Jaccard)</h3>
@@ -171,10 +170,10 @@ export default function MethodologyPage() {
     if not tokens_r or not tokens_j:
         return 0.0
     return len(tokens_r & tokens_j) / len(tokens_r | tokens_j)`}
-            filename="extractor.py"
+            filename="scoring.py (simplified)"
           />
           <p className="leading-relaxed">
-            The two are blended into the single content term fed to the final score:
+            The default policy combines the two similarities using these weights.
           </p>
           <div className="mt-4 border border-[#111] bg-[#F0F0EE] p-4 font-mono text-sm">
             content<sub>overlap</sub> = 0.70 · skill<sub>overlap</sub> + 0.30 · keyword<sub>overlap</sub>
@@ -186,8 +185,7 @@ export default function MethodologyPage() {
           <h2 className="mb-4 text-2xl font-semibold">4. Tier 2: Category Encoder</h2>
           <p className="mb-4 leading-relaxed">
             The second tier uses a DistilBERT-based classifier to predict the job category of each resume from 24
-            predefined categories. The predicted category is compared to the target category; mismatches apply a
-            configurable penalty to the final score.
+            predefined categories. The predicted and target categories determine the category factor.
           </p>
           <CodeBlock
             code={`class CategoryEncoder(nn.Module):
@@ -296,55 +294,43 @@ export default function MethodologyPage() {
         <section id="scoring" className="mb-12 animate-fade-in-up scroll-mt-20">
           <h2 className="mb-4 text-2xl font-semibold">6. Scoring &amp; Ranking</h2>
           <p className="mb-3 leading-relaxed">
-            The final score is a weighted blend of three signals: how much of the job description&rsquo;s skills and
-            keywords the candidate covers (content overlap), how well the candidate&rsquo;s predicted job category
-            matches the requested one (category penalty), and the cross-encoder&rsquo;s direct semantic-fit score:
+            The default score combines content similarity, a category factor and the cross-encoder
+            regression score. The classification head produces a separate fit label.
           </p>
-          <div className="mb-4 space-y-2 border border-[#111] bg-[#F0F0EE] p-4 font-mono text-sm">
+        <div className="mb-4 space-y-2 overflow-x-auto border border-[#111] bg-[#F0F0EE] p-4 font-mono text-sm">
             <div>score<sub>final</sub> = 0.50 &middot; content<sub>overlap</sub> + 0.30 &middot; penalty<sub>category</sub> + 0.20 &middot; score<sub>ce</sub></div>
             <div className="pl-4 text-[12px] text-[#555]">content<sub>overlap</sub> = 0.70 &middot; skill<sub>overlap</sub> + 0.30 &middot; keyword<sub>overlap</sub></div>
           </div>
           <p className="mb-3 leading-relaxed">
-            Content overlap dominates the blend (50%), so a candidate whose resume materially overlaps the job
-            description outranks one with a good cross-encoder score but thin coverage. The category term (30%) applies
-            the soft penalty table from Section 4 &mdash; an exact category match contributes 1.0, a related category
-            a fractional value (e.g. 0.85, 0.75), and an unrelated category the 0.5 floor. The cross-encoder term (20%)
-            breaks ties between candidates with matching category and overlapping skills. Weights are set in
-            <code className="font-mono text-[13px]"> config.yaml &rarr; inference.scoring</code>
-            (<code className="font-mono text-[13px]">content_overlap: 0.50 / category: 0.30 / cross_encoder: 0.20</code>).
-            The pipeline defaults to this <code className="font-mono text-[13px]">weighted</code> mode; the prior
-            <code className="font-mono text-[13px]"> legacy</code> formula
-            (<code className="font-mono text-[13px]">score<sub>ce</sub> &times; penalty</code>) is retained for A/B
-            comparison.
+            With the default weights, a category factor of 0.75 contributes 0.225 to the total.
+            Experience and education appear as extracted details with no separate weight.
+          </p>
+          <h3 className="mb-2 mt-6 text-xl font-semibold">Experimental skill coverage</h3>
+          <p className="mb-3 leading-relaxed">
+            The optional <code>coverage</code> policy divides the number of matching job skills by the
+            number of distinct skills found in the job description. Matching all five mentioned skills
+            gives full skill coverage even if the résumé lists other skills. Keyword similarity still
+            uses Jaccard. If the job has no detectable skills, keywords supply the whole content term.
           </p>
           <p className="leading-relaxed">
-            Candidates are sorted by descending final score. The blending itself is O(n) per candidate; on a six-resume
-            batch the live end-to-end run (browser &rarr; proxy &rarr; container &rarr; trained checkpoints &rarr;
-            scored table) completes in roughly 11 seconds.
+            Some job skills may be optional. Missing evidence leaves proficiency unknown.
+            The ranking engine sorts by the unrounded score before returning the requested shortlist.
           </p>
         </section>
 
-        {/* ── 7. Bias Mitigation ─────────────────────────────── */}
+        {/* ── 7. Review and limitations ─────────────────────────────── */}
         <section id="bias" className="mb-12 animate-fade-in-up scroll-mt-20">
-          <h2 className="mb-4 text-2xl font-semibold">7. Bias Mitigation</h2>
-          <p className="mb-4 leading-relaxed">TriadRank incorporates several bias mitigation strategies:</p>
-          <ul className="list-disc space-y-2 pl-6">
-            <li>
-              <strong>Text normalization:</strong> Strips HTML, normalizes whitespace, removes PII-like patterns
-            </li>
-            <li>
-              <strong>Category penalty transparency:</strong> Mismatch penalties are explicit and configurable
-            </li>
-            <li>
-              <strong>Score decomposition:</strong> Every score component is visualized individually
-            </li>
-            <li>
-              <strong>Label assignment:</strong> Fit labels (&ldquo;Good Fit&rdquo; / &ldquo;Potential Fit&rdquo; /
-              &ldquo;Bad Fit&rdquo;) come from <code className="font-mono text-[13px]">argmax(softmax(classification_logits))</code>
-              on the cross-encoder classification head &mdash; independently of the regression score. Inspect the full
-              component breakdown (content overlap, category penalty, and probabilities) before dismissing a candidate.
-            </li>
-          </ul>
+          <h2 className="mb-4 text-2xl font-semibold">7. Review and limitations</h2>
+          <p className="mb-4 leading-relaxed">
+            Résumé parsing can miss qualifications, and the category classifier can assign a related
+            role to a different field. Review the original documents and the job criteria alongside
+            the score. A fit label expresses the model prediction and does not establish hiring suitability.
+          </p>
+          <p className="leading-relaxed">
+            PDF text cleaning removes some contact details. Names and other identifying information
+            can remain. Transparent contributions help reviewers inspect rankings, but they cannot
+            establish that the system treats demographic groups equally.
+          </p>
         </section>
 
         {/* ── 8. References ──────────────────────────────────── */}
@@ -379,8 +365,7 @@ export default function MethodologyPage() {
           </ul>
         </section>
 
-        {/* ponytail: page-level metadata such as DOI, citation footer, or print stylesheet link can go here if needed */}
-      </main>
+      </article>
     </div>
   )
 }

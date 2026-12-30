@@ -144,8 +144,9 @@ export default function MethodologyPage() {
           <h3 className="mb-3 mt-8 text-xl font-semibold">Job Titles &mdash; GLiNER (zero-shot NER)</h3>
           <p className="mb-3 leading-relaxed">
             GLiNER looks for spans labeled <code>job title</code> or <code>position</code>.
-            If the model fails to load, the extractor uses regular expressions.
-            The health endpoint reports which path is active.
+            If the model fails to load (or is not installed in the production container), the extractor uses
+            regular expressions. The live Azure deployment currently runs the <code className="font-mono text-[13px]">fallback_regex</code> path;
+            the <code className="font-mono text-[13px]">/health</code> endpoint reports whichever path is active.
           </p>
 
           <h3 className="mb-3 mt-8 text-xl font-semibold">Education &mdash; Regex (intentionally not GLiNER)</h3>
@@ -178,6 +179,18 @@ export default function MethodologyPage() {
           <div className="mt-4 border border-[#111] bg-[#F0F0EE] p-4 font-mono text-sm">
             content<sub>overlap</sub> = 0.70 · skill<sub>overlap</sub> + 0.30 · keyword<sub>overlap</sub>
           </div>
+
+          <h3 className="mb-3 mt-8 text-xl font-semibold">Ranker V2 Preprocessing &amp; Extraction (Default in v2.1.0)</h3>
+          <p className="mb-3 leading-relaxed">
+            In <code className="font-mono text-[13px]">v2.1.0</code>, the opt-in Phase 5 V2 mitigation layer
+            (<code className="font-mono text-[13px]">scripts/phase5_quality/mitigation_v2.py</code>) is enabled by
+            default via <code className="font-mono text-[13px]">config.yaml</code> and runs before Tier 2/1 scoring:
+          </p>
+          <ul className="list-disc space-y-1.5 pl-6 leading-relaxed">
+            <li><strong>Formatting canonicalization &amp; identity-header stripping:</strong> Normalizes whitespace/bullets and strips labeled name and contact lines (email, phone, URLs, social links) before model inference.</li>
+            <li><strong>Negation filtering:</strong> Drops a skill only when <em>every</em> occurrence in the resume is negated (e.g., &ldquo;no experience with Python&rdquo;, &ldquo;Docker: 0 years&rdquo;) and removes negated skill tokens from keyword overlap.</li>
+            <li><strong>JD-guided extraction augmentation:</strong> Captures likely skill/tool terms missed by SkillTrie using general orthographic and syntactic rules only &mdash; mixed-case tokens (e.g., <code className="font-mono text-[13px]">FastAPI</code>), symbol-bearing tokens (<code className="font-mono text-[13px]">C++</code>, <code className="font-mono text-[13px]">CI/CD</code>, <code className="font-mono text-[13px]">.NET</code>), acronyms/codes (<code className="font-mono text-[13px]">SOC-2</code>), and requirement-list clauses &mdash; with span-based compound deduplication and no hardcoded benchmark dictionaries.</li>
+          </ul>
         </section>
 
         {/* ── 4. Tier 2: Category Encoder ──────────────────── */}
@@ -275,7 +288,7 @@ export default function MethodologyPage() {
             filename="cross_encoder.py"
           />
           <p className="mt-4 leading-relaxed">
-            <strong>Training &amp; calibration.</strong> The v1.0.1 cross-encoder is trained on a strictly
+            <strong>Training &amp; calibration.</strong> The cross-encoder weights (v1.0.1 checkpoint lineage; unchanged under Ranker V2) are trained on a strictly
             entity-disjoint split (<code className="font-mono text-[13px]">0</code> resume overlap,
             <code className="font-mono text-[13px]"> 0</code> JD overlap across train/val/test) with balanced
             cross-category hard negatives, <code className="font-mono text-[13px]">sqrt</code> inverse-frequency
@@ -305,6 +318,25 @@ export default function MethodologyPage() {
             With the default weights, a category factor of 0.75 contributes 0.225 to the total.
             Experience and education appear as extracted details with no separate weight.
           </p>
+          <h3 className="mb-2 mt-6 text-xl font-semibold">V2 Evidence Corroboration &amp; Rollback</h3>
+          <p className="mb-3 leading-relaxed">
+            To suppress keyword stuffing without crushing concise, qualified resumes, Ranker V2 applies a fixed
+            <em>a priori</em> 3-tier evidence factor across matched JD skills (no tuning on benchmark data):
+          </p>
+          <ul className="mb-3 list-disc space-y-1 pl-6 leading-relaxed">
+            <li><code className="font-mono text-[13px]">demonstrated</code> (<code className="font-mono text-[13px]">&times;1.00</code>): Appears in a narrative Experience/Projects line or action-bearing clause.</li>
+            <li><code className="font-mono text-[13px]">structured_preserved</code> (<code className="font-mono text-[13px]">&times;0.75</code>): Listed in a structured Skills section without an explicit keyword dump when the resume has demonstrated overlap, no unrelated narrative experience, or role-title alignment.</li>
+            <li><code className="font-mono text-[13px]">uncorroborated_dump</code> (<code className="font-mono text-[13px]">&times;0.25</code>): Appears only in explicit keyword dumps or uncorroborated comma-dense lists. Keyword overlap is also dampened only when neither demonstrated nor structured-preserved skills exist.</li>
+          </ul>
+          <p className="mb-3 leading-relaxed">
+            API responses surface <code className="font-mono text-[13px]">ranking_version</code>,{' '}
+            <code className="font-mono text-[13px]">evidence_tier</code>,{' '}
+            <code className="font-mono text-[13px]">evidence_factor</code>,{' '}
+            <code className="font-mono text-[13px]">keyword_dump_detected</code>,{' '}
+            <code className="font-mono text-[13px]">negated_skills_filtered</code>, and{' '}
+            <code className="font-mono text-[13px]">augmented_skills</code>. Set{' '}
+            <code className="font-mono text-[13px]">TRIADRANK_RANKING_VERSION=v1</code> to roll back immediately to the original V1 behavior.
+          </p>
           <h3 className="mb-2 mt-6 text-xl font-semibold">Experimental skill coverage</h3>
           <p className="mb-3 leading-relaxed">
             The optional <code>coverage</code> policy divides the number of matching job skills by the
@@ -321,15 +353,57 @@ export default function MethodologyPage() {
         {/* ── 7. Review and limitations ─────────────────────────────── */}
         <section id="bias" className="mb-12 animate-fade-in-up scroll-mt-20">
           <h2 className="mb-4 text-2xl font-semibold">7. Review and limitations</h2>
+          <h3 className="mb-3 text-xl font-semibold">Synthetic V1 vs. V2 Benchmark</h3>
+          <p className="mb-3 leading-relaxed">
+            Measured on the synthetic quality benchmark (<code className="font-mono text-[13px]">docs/phase5/quality_v2_results.json</code>)
+            using the same trained checkpoints with V1 baseline vs. V2 default enabled:
+          </p>
+          <div className="mb-5 overflow-x-auto border border-[#111] bg-white">
+            <table className="w-full min-w-[460px] text-left font-mono text-[12px]">
+              <thead>
+                <tr className="border-b border-[#111] bg-[#F0F0EE] text-[10px] uppercase tracking-wider text-[#555]">
+                  <th scope="col" className="px-4 py-2">Metric</th>
+                  <th scope="col" className="px-3 py-2 text-right">V1</th>
+                  <th scope="col" className="px-3 py-2 text-right">V2 Default</th>
+                  <th scope="col" className="px-3 py-2 text-right">Delta</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ['NDCG@5', '0.8909', '0.9733', '+0.0824'],
+                  ['Recall@5', '76.7%', '93.3%', '+16.6%'],
+                  ['Pairwise accuracy', '81.5%', '89.6%', '+8.1%'],
+                  ['Irrelevant in top 5', '7 / 30', '1 / 30', '-6'],
+                  ['Keyword-stuffed in top 5', '5', '0', '-5'],
+                  ['Accounting NDCG@5', '0.9159', '1.0000', '+0.0841'],
+                ].map(([metric, v1, v2, delta]) => (
+                  <tr key={metric} className="border-b border-[#eee]">
+                    <td className="px-4 py-2 font-semibold text-[#111]">{metric}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-[#555]">{v1}</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums text-[#0000FF]">{v2}</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums text-[#007a00]">{delta}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mb-4 leading-relaxed">
+            <strong>Known caveats.</strong> These ranking gains come from a synthetic benchmark and do not
+            establish real-world hiring accuracy, fairness, or independent human adjudication. On the same
+            benchmark, the cross-encoder&rsquo;s <em>Good Fit</em> classification F1 remains weak (<code className="font-mono text-[13px]">0.20</code>),
+            so fit labels should be treated as coarse model signals rather than hiring suitability decisions.
+          </p>
           <p className="mb-4 leading-relaxed">
             Résumé parsing can miss qualifications, and the category classifier can assign a related
-            role to a different field. Review the original documents and the job criteria alongside
-            the score. A fit label expresses the model prediction and does not establish hiring suitability.
+            role to a different field. Review the original documents and job criteria alongside the score.
           </p>
           <p className="leading-relaxed">
-            PDF text cleaning removes some contact details. Names and other identifying information
-            can remain. Transparent contributions help reviewers inspect rankings, but they cannot
-            establish that the system treats demographic groups equally.
+            V2 strips labeled name/contact lines and inline emails/URLs/phones before inference, though
+            unstructured names and other identifying cues can still remain. Transparent contributions help
+            reviewers inspect rankings, not prove demographic parity. The public portfolio deployment runs
+            without an API key so visitors can try it directly; rate limits, upload caps, concurrency
+            admission, and security headers remain enforced, and <code className="font-mono text-[13px]">TRIADRANK_REQUIRE_AUTH=1</code> enables
+            strict fail-closed Bearer auth for private deployments.
           </p>
         </section>
 
